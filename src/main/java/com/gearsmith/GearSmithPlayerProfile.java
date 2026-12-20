@@ -42,7 +42,9 @@ public final class GearSmithPlayerProfile
             Quest.LEGENDS_QUEST,
             Quest.HEROES_QUEST,
             Quest.THE_FREMENNIK_EXILES,
-            Quest.ANIMAL_MAGNETISM
+            Quest.ANIMAL_MAGNETISM,
+            Quest.LOST_CITY,
+            Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE
     );
 
     private GearSmithPlayerProfile(

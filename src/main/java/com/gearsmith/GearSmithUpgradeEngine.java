@@ -462,7 +462,9 @@ public class GearSmithUpgradeEngine
             }
             else if (state != QuestState.FINISHED)
             {
-                missing.add(entry.requiredQuest.getName());
+                missing.add(entry.requiredQuest == net.runelite.api.Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE
+                        ? "Desert Treasure II completion (individual boss kill not tracked)"
+                        : entry.requiredQuest.getName());
             }
         }
 
@@ -710,6 +712,16 @@ public class GearSmithUpgradeEngine
         if (upgrade.entry.itemId == 4151)
         {
             result.append("No dedicated Strength-only training style.\n");
+        }
+        if (upgrade.entry.requiredQuest == net.runelite.api.Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE)
+        {
+            result.append("Full quest completion is used as a conservative check; individual boss kills can unlock ancient rings earlier.\n");
+        }
+        if (upgrade.entry.itemId == 21742 || upgrade.entry.itemId == 27690 ||
+                upgrade.entry.itemId == 11037 || upgrade.entry.itemId == 1215 ||
+                upgrade.entry.itemId == 11902 || upgrade.entry.itemId == 24417)
+        {
+            result.append("Special attacks and target-specific effects are not scored.\n");
         }
         if (isBarrowsArmour(upgrade.entry.itemId))
         {
