@@ -45,10 +45,10 @@ public class GearSmithUpgradeEngine
     public String recommendEquipment(ItemContainer equipment, long budget)
     {
         StringBuilder result = new StringBuilder();
-        result.append("YOUR NEXT UPGRADE\n\n");
+        result.append("UPGRADES BY SLOT\n\n");
         result.append("Player: ").append(profile.getUsername()).append("\n");
         result.append("Style: Melee / Slash\n");
-        result.append("Budget: ").append(
+        result.append("Budget per upgrade: ").append(
                 budget == Long.MAX_VALUE ? "Unlimited" : gp(budget))
                 .append("\n\n");
 
@@ -97,79 +97,74 @@ public class GearSmithUpgradeEngine
         }
         nextSteps.sort(VALUE_ORDER);
 
+        // Show exactly one next tier per slot, ordered by eligibility,
+        // affordability, then estimated GP per improvement point.
         if (nextSteps.isEmpty())
         {
-            result.append("No improving next-tier item found in the current catalog.\n")
-                    .append("More progression paths will be added.");
-            return result.toString();
+            result.append("No improving next-tier item found in the current catalog.\n\n");
         }
 
-        Upgrade primary = nextSteps.get(0);
-        if (primary.category() == LOCKED)
+        boolean first = true;
+        for (Upgrade upgrade : nextSteps)
         {
-            result.append("NEXT UNLOCK\n");
-            appendUpgrade(result, primary);
-            result.append("\nNo eligible next-tier upgrade was found.");
-            return result.toString();
+            result.append(upgrade.entry.slot.name());
+            if (first && upgrade.category() == AFFORDABLE)
+            {
+                result.append(" - BEST VALUE");
+            }
+            result.append("\n");
+            appendUpgrade(result, upgrade);
+            result.append("\n--------------------\n\n");
+            first = false;
         }
 
-        if (primary.category() == AFFORDABLE)
-        {
-            result.append("RECOMMENDED UPGRADE\n");
-        }
-        else
-        {
-            result.append("NEXT UPGRADE (NOT CONFIRMED AFFORDABLE)\n");
-        }
+        result.append("OTHER EQUIPMENT SLOTS\n");
+        EquipmentInventorySlot[] slots = {
+                EquipmentInventorySlot.HEAD,
+                EquipmentInventorySlot.CAPE,
+                EquipmentInventorySlot.AMULET,
+                EquipmentInventorySlot.WEAPON,
+                EquipmentInventorySlot.BODY,
+                EquipmentInventorySlot.SHIELD,
+                EquipmentInventorySlot.LEGS,
+                EquipmentInventorySlot.GLOVES,
+                EquipmentInventorySlot.BOOTS,
+                EquipmentInventorySlot.RING,
+                EquipmentInventorySlot.AMMO
+        };
 
-        appendUpgrade(result, primary);
-
-        // Show only the following tier in the SAME equipment slot.
-        // Compare its actual stat gains to the recommended item.
-        List<Upgrade> path = paths.get(primary.entry.slot);
-        Upgrade milestone = null;
-
-        for (Upgrade candidate : path)
+        // Explain missing recommendations without implying that the player
+        // already owns the best possible item.
+        for (EquipmentInventorySlot slot : slots)
         {
-            if (candidate.entry.tier <= primary.entry.tier)
+            if (paths.containsKey(slot))
             {
                 continue;
             }
 
-            if (primary.entry.slot == EquipmentInventorySlot.WEAPON &&
-                    candidate.bonuses.getAspeed() != primary.bonuses.getAspeed())
+            boolean catalogued = GearSmithEquipmentCatalog.ITEMS.stream()
+                    .anyMatch(entry -> entry.slot == slot);
+
+            result.append(slot.name()).append(": ");
+            if (!catalogued)
             {
-                continue;
+                result.append("Not in catalog");
             }
-
-            if (improvement(primary.bonuses, candidate.bonuses) <= 0)
+            else if (hasWeapon && !hasScimitar &&
+                    (slot == EquipmentInventorySlot.WEAPON ||
+                     slot == EquipmentInventorySlot.SHIELD))
             {
-                continue;
-            }
-
-            milestone = candidate;
-            break;
-        }
-
-        if (milestone != null)
-        {
-            result.append("\nFOLLOWING MILESTONE\n")
-                    .append(milestone.itemName).append("\n")
-                    .append("Tier ").append(milestone.entry.tier).append("\n");
-
-            if (milestone.missing.isEmpty())
-            {
-                result.append("Requirements met\n");
+                result.append("Weapon type not supported");
             }
             else
             {
-                result.append("Requires: ")
-                        .append(String.join(", ", milestone.missing))
-                        .append("\n");
+                result.append("No verified next upgrade");
             }
+            result.append("\n");
         }
 
-        result.append("\nBased on known melee progression tiers and ")
+        result.append("\nBudget is checked per item, not for the total loadout. ")
+                .append("Based on known melee progression tiers and ")
                 .append("estimated GP per stat improvement.");
         return result.toString();
     }
@@ -307,8 +302,7 @@ public class GearSmithUpgradeEngine
 
     private static void appendUpgrade(StringBuilder result, Upgrade upgrade)
     {
-        result.append(upgrade.entry.slot.name()).append("\n\n")
-                .append("Currently equipped:\n")
+        result.append("Currently equipped:\n")
                 .append(upgrade.currentName).append("\n");
 
         if (upgrade.currentTier > 0)

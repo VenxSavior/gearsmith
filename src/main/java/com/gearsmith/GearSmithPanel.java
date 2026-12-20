@@ -52,7 +52,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.6.0-alpha.1");
+        JLabel version = new JLabel("v0.6.0-alpha.2");
         version.setForeground(Color.GRAY);
 
         // Budget controls
@@ -126,7 +126,7 @@ public class GearSmithPanel extends PluginPanel
         JTabbedPane tabs = new JTabbedPane();
 
         tabs.addTab(
-                "Upgrade",
+                "Upgrades",
                 createScrollPane(upgradesArea)
         );
 
