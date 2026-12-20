@@ -1,0 +1,252 @@
+package com.gearsmith;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import net.runelite.api.Client;
+import net.runelite.api.Player;
+import net.runelite.api.Skill;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
+import net.runelite.api.WorldType;
+
+public final class GearSmithPlayerProfile
+{
+    private final String username;
+    private final String accountType;
+    private final boolean membersWorld;
+    private final int totalLevel;
+
+    private final Map<Skill, Integer> levels;
+    private final Map<Quest, QuestState> questStates;
+
+    // Free-to-play quests relevant to equipment
+    private static final List<Quest> FREE_QUESTS = List.of(
+            Quest.DRAGON_SLAYER_I
+    );
+
+    // Members quests relevant to equipment progression
+    private static final List<Quest> MEMBERS_QUESTS = List.of(
+            Quest.MONKEY_MADNESS_I,
+            Quest.MONKEY_MADNESS_II,
+            Quest.DRAGON_SLAYER_II,
+            Quest.RECIPE_FOR_DISASTER,
+            Quest.THE_FREMENNIK_TRIALS,
+            Quest.THE_FREMENNIK_ISLES,
+            Quest.DESERT_TREASURE_I
+    );
+
+    private GearSmithPlayerProfile(
+            String username,
+            String accountType,
+            boolean membersWorld,
+            int totalLevel,
+            Map<Skill, Integer> levels,
+            Map<Quest, QuestState> questStates)
+    {
+        this.username = username;
+        this.accountType = accountType;
+        this.membersWorld = membersWorld;
+        this.totalLevel = totalLevel;
+
+        this.levels = Map.copyOf(levels);
+        this.questStates = Map.copyOf(questStates);
+    }
+
+    // Capture information from the logged-in account
+    public static GearSmithPlayerProfile capture(Client client)
+    {
+        Player player = client.getLocalPlayer();
+
+        String username =
+                player != null && player.getName() != null
+                        ? player.getName()
+                        : "Unknown";
+
+        String accountType =
+                client.getAccountType() != null
+                        ? client.getAccountType().name()
+                        : "Unknown";
+
+        boolean membersWorld =
+                client.getWorldType().contains(WorldType.MEMBERS);
+
+        Map<Skill, Integer> levels =
+                new EnumMap<>(Skill.class);
+
+        for (Skill skill : Skill.values())
+        {
+            if (skill.name().equals("OVERALL"))
+            {
+                continue;
+            }
+
+            levels.put(
+                    skill,
+                    client.getRealSkillLevel(skill)
+            );
+        }
+
+        Map<Quest, QuestState> questStates =
+                new EnumMap<>(Quest.class);
+
+        // Capture free-to-play quests
+        for (Quest quest : FREE_QUESTS)
+        {
+            questStates.put(
+                    quest,
+                    quest.getState(client)
+            );
+        }
+
+        // Capture members quests when available
+        if (membersWorld)
+        {
+            for (Quest quest : MEMBERS_QUESTS)
+            {
+                questStates.put(
+                        quest,
+                        quest.getState(client)
+                );
+            }
+        }
+
+        return new GearSmithPlayerProfile(
+                username,
+                accountType,
+                membersWorld,
+                client.getTotalLevel(),
+                levels,
+                questStates
+        );
+    }
+
+    public String getUsername()
+    {
+        return username;
+    }
+
+    public String getAccountType()
+    {
+        return accountType;
+    }
+
+    public boolean isMembersWorld()
+    {
+        return membersWorld;
+    }
+
+    public int getLevel(Skill skill)
+    {
+        return levels.getOrDefault(skill, -1);
+    }
+
+    public QuestState getQuestState(Quest quest)
+    {
+        return questStates.get(quest);
+    }
+
+    public boolean isQuestComplete(Quest quest)
+    {
+        return getQuestState(quest) == QuestState.FINISHED;
+    }
+
+    // Generate text for the Player tab
+    public String toDisplayText()
+    {
+        StringBuilder result = new StringBuilder();
+
+        result.append("PLAYER PROFILE\n\n");
+
+        result.append("Username: ")
+                .append(username)
+                .append("\n");
+
+        result.append("Account type: ")
+                .append(accountType.replace("_", " "))
+                .append("\n");
+
+        result.append("World: ")
+                .append(membersWorld ? "Members" : "Free-to-play")
+                .append("\n");
+
+        result.append("Total level: ")
+                .append(totalLevel)
+                .append("\n\n");
+
+        result.append("SKILL LEVELS\n\n");
+
+        for (Skill skill : Skill.values())
+        {
+            int level = getLevel(skill);
+
+            if (level < 0)
+            {
+                continue;
+            }
+
+            result.append(
+                            skill.name().toLowerCase(Locale.ROOT)
+                    )
+                    .append(": ")
+                    .append(level)
+                    .append("\n");
+        }
+
+        result.append("\nEQUIPMENT-RELATED QUESTS\n\n");
+
+        for (Quest quest : FREE_QUESTS)
+        {
+            appendQuest(result, quest);
+        }
+
+        for (Quest quest : MEMBERS_QUESTS)
+        {
+            appendQuest(result, quest);
+        }
+
+        long completed = questStates.values()
+                .stream()
+                .filter(state -> state == QuestState.FINISHED)
+                .count();
+
+        result.append("\nTracked quests completed: ")
+                .append(completed)
+                .append("/")
+                .append(questStates.size())
+                .append("\n");
+
+        return result.toString();
+    }
+
+    private void appendQuest(
+            StringBuilder result,
+            Quest quest)
+    {
+        QuestState state = getQuestState(quest);
+
+        result.append(quest.getName())
+                .append(": ");
+
+        if (state == null)
+        {
+            result.append("Not checked");
+        }
+        else if (state == QuestState.FINISHED)
+        {
+            result.append("Completed");
+        }
+        else if (state == QuestState.IN_PROGRESS)
+        {
+            result.append("In progress");
+        }
+        else
+        {
+            result.append("Not started");
+        }
+
+        result.append("\n\n");
+    }
+}

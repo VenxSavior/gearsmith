@@ -3,71 +3,189 @@ package com.gearsmith;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.util.function.LongConsumer;
+
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.BoxLayout;
 import javax.swing.JTextArea;
 import javax.swing.JButton;
+import javax.swing.JTextField;
+import javax.swing.JTabbedPane;
+import javax.swing.JScrollPane;
 
 import net.runelite.client.ui.PluginPanel;
-import java.awt.Component;
 
 public class GearSmithPanel extends PluginPanel
 {
-    private final JTextArea equipmentArea = new JTextArea();
+    private final JTextArea upgradesArea = createTextArea();
+    private final JTextArea equipmentArea = createTextArea();
+    private final JTextArea playerArea = createTextArea();
 
-    public GearSmithPanel(Runnable refreshAction)
+    public GearSmithPanel(LongConsumer refreshAction)
     {
-        setLayout(new BorderLayout());
+        setLayout(new BorderLayout(0, 8));
+
         setBorder(
                 BorderFactory.createEmptyBorder(10, 10, 10, 10)
         );
 
-        JPanel content = new JPanel();
-        content.setLayout(
-                new BoxLayout(content, BoxLayout.Y_AXIS)
+        JPanel controls = new JPanel();
+
+        controls.setLayout(
+                new BoxLayout(controls, BoxLayout.Y_AXIS)
         );
-        content.setOpaque(false);
 
+        controls.setOpaque(false);
+
+        // Branding
         JLabel title = new JLabel("GearSmith");
-        title.setFont(new Font("SansSerif", Font.BOLD, 20));
-        title.setForeground(new Color(217, 174, 96));
 
-        JLabel version = new JLabel("v0.4.0-alpha");
+        title.setFont(
+                new Font("SansSerif", Font.BOLD, 20)
+        );
+
+        title.setForeground(
+                new Color(217, 174, 96)
+        );
+
+        JLabel version = new JLabel("v0.6.0-alpha.1");
         version.setForeground(Color.GRAY);
 
-        JLabel equipmentTitle = new JLabel("Current Equipment");
-        equipmentTitle.setForeground(new Color(217, 174, 96));
+        // Budget controls
+        JLabel budgetLabel = new JLabel("Budget (GP)");
 
-        equipmentArea.setEditable(false);
-        equipmentArea.setOpaque(false);
-        equipmentArea.setLineWrap(true);
-        equipmentArea.setWrapStyleWord(true);
-        equipmentArea.setText("Waiting for player login...");
+        JTextField budgetField = new JTextField();
 
-        JButton refreshButton = new JButton("Refresh");
-
-        refreshButton.addActionListener(
-                event -> refreshAction.run()
+        budgetField.setMaximumSize(
+                new Dimension(
+                        Integer.MAX_VALUE,
+                        budgetField.getPreferredSize().height
+                )
         );
+
+        JLabel budgetStatus =
+                new JLabel("Blank = no budget limit");
+
+        budgetStatus.setForeground(Color.GRAY);
+
+        JButton analyzeButton = new JButton("Analyze");
+
+        analyzeButton.addActionListener(event ->
+        {
+            try
+            {
+                String input = budgetField.getText()
+                        .trim()
+                        .replace(",", "");
+
+                long budget = input.isEmpty()
+                        ? Long.MAX_VALUE
+                        : Long.parseLong(input);
+
+                if (budget < 0)
+                {
+                    throw new NumberFormatException();
+                }
+
+                budgetStatus.setForeground(Color.GRAY);
+                budgetStatus.setText("Budget applied");
+
+                refreshAction.accept(budget);
+            }
+            catch (NumberFormatException exception)
+            {
+                budgetStatus.setForeground(Color.RED);
+                budgetStatus.setText("Invalid GP amount");
+            }
+        });
+
+        budgetField.addActionListener(
+                event -> analyzeButton.doClick()
+        );
+
+        // Align controls
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         version.setAlignmentX(Component.LEFT_ALIGNMENT);
-        equipmentTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
-        equipmentArea.setAlignmentX(Component.LEFT_ALIGNMENT);
-        refreshButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+        budgetLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        budgetField.setAlignmentX(Component.LEFT_ALIGNMENT);
+        budgetStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
+        analyzeButton.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        content.add(title);
-        content.add(version);
-        content.add(equipmentTitle);
-        content.add(equipmentArea);
-        content.add(refreshButton);
+        controls.add(title);
+        controls.add(version);
+        controls.add(budgetLabel);
+        controls.add(budgetField);
+        controls.add(budgetStatus);
+        controls.add(analyzeButton);
 
-        add(content, BorderLayout.NORTH);
+        // Create separate analysis tabs
+        JTabbedPane tabs = new JTabbedPane();
+
+        tabs.addTab(
+                "Upgrade",
+                createScrollPane(upgradesArea)
+        );
+
+        tabs.addTab(
+                "Gear",
+                createScrollPane(equipmentArea)
+        );
+
+        tabs.addTab(
+                "Player",
+                createScrollPane(playerArea)
+        );
+
+        add(controls, BorderLayout.NORTH);
+        add(tabs, BorderLayout.CENTER);
     }
 
-    public void setEquipment(String equipment)
+    private JTextArea createTextArea()
     {
+        JTextArea area = new JTextArea();
+
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setText("Waiting for player login...");
+
+        area.setBorder(
+                BorderFactory.createEmptyBorder(6, 6, 6, 6)
+        );
+
+        return area;
+    }
+
+    private JScrollPane createScrollPane(JTextArea area)
+    {
+        JScrollPane scrollPane = new JScrollPane(
+                area,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+        );
+
+        scrollPane.setPreferredSize(
+                new Dimension(190, 430)
+        );
+
+        return scrollPane;
+    }
+
+    public void setAnalysis(
+            String upgrades,
+            String equipment,
+            String player)
+    {
+        upgradesArea.setText(upgrades);
         equipmentArea.setText(equipment);
+        playerArea.setText(player);
+
+        upgradesArea.setCaretPosition(0);
+        equipmentArea.setCaretPosition(0);
+        playerArea.setCaretPosition(0);
     }
 }
