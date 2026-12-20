@@ -21,6 +21,7 @@ public final class GearSmithPlayerProfile
 
     private final Map<Skill, Integer> levels;
     private final Map<Quest, QuestState> questStates;
+    private final GearSmithDiaryProgress diaries;
 
     // Free-to-play quests relevant to equipment
     private static final List<Quest> FREE_QUESTS = List.of(
@@ -35,7 +36,13 @@ public final class GearSmithPlayerProfile
             Quest.RECIPE_FOR_DISASTER,
             Quest.THE_FREMENNIK_TRIALS,
             Quest.THE_FREMENNIK_ISLES,
-            Quest.DESERT_TREASURE_I
+            Quest.DESERT_TREASURE_I,
+            Quest.DEATH_PLATEAU,
+            Quest.TREE_GNOME_VILLAGE,
+            Quest.LEGENDS_QUEST,
+            Quest.HEROES_QUEST,
+            Quest.THE_FREMENNIK_EXILES,
+            Quest.ANIMAL_MAGNETISM
     );
 
     private GearSmithPlayerProfile(
@@ -44,7 +51,8 @@ public final class GearSmithPlayerProfile
             boolean membersWorld,
             int totalLevel,
             Map<Skill, Integer> levels,
-            Map<Quest, QuestState> questStates)
+            Map<Quest, QuestState> questStates,
+            GearSmithDiaryProgress diaries)
     {
         this.username = username;
         this.accountType = accountType;
@@ -53,6 +61,7 @@ public final class GearSmithPlayerProfile
 
         this.levels = Map.copyOf(levels);
         this.questStates = Map.copyOf(questStates);
+        this.diaries = diaries;
     }
 
     // Capture information from the logged-in account
@@ -119,7 +128,8 @@ public final class GearSmithPlayerProfile
                 membersWorld,
                 client.getTotalLevel(),
                 levels,
-                questStates
+                questStates,
+                GearSmithDiaryProgress.capture(client, membersWorld)
         );
     }
 
@@ -153,6 +163,11 @@ public final class GearSmithPlayerProfile
         return getQuestState(quest) == QuestState.FINISHED;
     }
 
+    public GearSmithDiaryProgress getDiaries()
+    {
+        return diaries;
+    }
+
     // Generate text for the Player tab
     public String toDisplayText()
     {
@@ -175,6 +190,8 @@ public final class GearSmithPlayerProfile
         result.append("Total level: ")
                 .append(totalLevel)
                 .append("\n\n");
+
+        result.append(diaries.toDisplayText()).append("\n");
 
         result.append("SKILL LEVELS\n\n");
 

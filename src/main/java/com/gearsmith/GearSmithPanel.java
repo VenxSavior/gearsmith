@@ -5,7 +5,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.util.function.LongConsumer;
+import java.util.function.BiConsumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -16,6 +16,7 @@ import javax.swing.JButton;
 import javax.swing.JTextField;
 import javax.swing.JTabbedPane;
 import javax.swing.JScrollPane;
+import javax.swing.JComboBox;
 
 import net.runelite.client.ui.PluginPanel;
 
@@ -25,7 +26,7 @@ public class GearSmithPanel extends PluginPanel
     private final JTextArea equipmentArea = createTextArea();
     private final JTextArea playerArea = createTextArea();
 
-    public GearSmithPanel(LongConsumer refreshAction)
+    public GearSmithPanel(BiConsumer<Long, GearSmithCombatStyle> refreshAction)
     {
         setLayout(new BorderLayout(0, 8));
 
@@ -52,8 +53,15 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.6.0-alpha.2");
+        JLabel version = new JLabel("v0.7.0-alpha.5");
         version.setForeground(Color.GRAY);
+
+        JLabel styleLabel = new JLabel("Combat style");
+        JComboBox<GearSmithCombatStyle> styleSelect =
+                new JComboBox<>(GearSmithCombatStyle.values());
+        styleSelect.setSelectedItem(GearSmithCombatStyle.SLASH);
+        styleSelect.setMaximumSize(new Dimension(
+                Integer.MAX_VALUE, styleSelect.getPreferredSize().height));
 
         // Budget controls
         JLabel budgetLabel = new JLabel("Budget (GP)");
@@ -94,7 +102,8 @@ public class GearSmithPanel extends PluginPanel
                 budgetStatus.setForeground(Color.GRAY);
                 budgetStatus.setText("Budget applied");
 
-                refreshAction.accept(budget);
+                refreshAction.accept(budget,
+                        (GearSmithCombatStyle) styleSelect.getSelectedItem());
             }
             catch (NumberFormatException exception)
             {
@@ -107,9 +116,13 @@ public class GearSmithPanel extends PluginPanel
                 event -> analyzeButton.doClick()
         );
 
+        styleSelect.addActionListener(event -> analyzeButton.doClick());
+
         // Align controls
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         version.setAlignmentX(Component.LEFT_ALIGNMENT);
+        styleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        styleSelect.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetField.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -117,6 +130,8 @@ public class GearSmithPanel extends PluginPanel
 
         controls.add(title);
         controls.add(version);
+        controls.add(styleLabel);
+        controls.add(styleSelect);
         controls.add(budgetLabel);
         controls.add(budgetField);
         controls.add(budgetStatus);

@@ -28,29 +28,49 @@ public class GearSmithUpgradeEngine
                     .thenComparingLong(u -> u.price)
                     .thenComparingInt(u -> u.entry.itemId);
 
-    private static final Comparator<Upgrade> TIER_ORDER =
-            Comparator.comparingInt((Upgrade u) -> u.entry.tier)
-                    .thenComparing(VALUE_ORDER);
+    // Strength of the upgrade comes first; price breaks equal-gain ties.
+    // Only candidates with verified eligibility and affordable costs enter
+    // this selection. Value ordering is used separately across slots.
+    private static final Comparator<Upgrade> BEST_ORDER =
+            Comparator.comparingDouble((Upgrade u) -> u.gain).reversed()
+                    .thenComparingLong(u -> u.price)
+                    .thenComparingInt(u -> u.entry.itemId);
 
     private final GearSmithPlayerProfile profile;
     private final ItemManager itemManager;
+    private final GearSmithOwnership ownership;
 
     public GearSmithUpgradeEngine(
             GearSmithPlayerProfile profile, ItemManager itemManager)
     {
+        this(profile, itemManager, new GearSmithOwnership(null, null, null));
+    }
+
+    GearSmithUpgradeEngine(GearSmithPlayerProfile profile, ItemManager itemManager,
+                           GearSmithOwnership ownership)
+    {
         this.profile = profile;
         this.itemManager = itemManager;
+        this.ownership = ownership;
     }
 
     public String recommendEquipment(ItemContainer equipment, long budget)
     {
+        return recommendEquipment(equipment, budget, GearSmithCombatStyle.SLASH);
+    }
+
+    public String recommendEquipment(ItemContainer equipment, long budget,
+                                     GearSmithCombatStyle style)
+    {
         StringBuilder result = new StringBuilder();
-        result.append("UPGRADES BY SLOT\n\n");
+        result.append("BEST AVAILABLE UPGRADES\n\n");
         result.append("Player: ").append(profile.getUsername()).append("\n");
-        result.append("Style: Melee / Slash\n");
+        result.append("Style: ").append(style).append("\n");
         result.append("Budget per upgrade: ").append(
                 budget == Long.MAX_VALUE ? "Unlimited" : gp(budget))
                 .append("\n\n");
+
+        result.append(ownership.summary()).append("\n\n");
 
         if (profile.getAccountType().toUpperCase(Locale.ROOT).contains("IRON"))
         {
@@ -61,51 +81,135 @@ public class GearSmithUpgradeEngine
         Item weapon = equipment.getItem(
                 EquipmentInventorySlot.WEAPON.getSlotIdx());
         boolean hasWeapon = weapon != null && weapon.getId() > 0;
-        boolean hasScimitar = hasWeapon &&
-                name(weapon.getId()).toLowerCase(Locale.ROOT).contains("scimitar");
+        GearSmithEquipmentCatalog.Entry wornWeapon = hasWeapon
+                ? findEntry(weapon.getId()) : null;
+        boolean matchingWeapon = !hasWeapon ||
+                (wornWeapon != null && wornWeapon.supports(style));
+        boolean shieldSafe = style != GearSmithCombatStyle.RANGED &&
+                (!hasWeapon || (wornWeapon != null &&
+                        GearSmithAmmoCompatibility.maxArrowTier(weapon.getId()) == 0));
+
+        if (!matchingWeapon)
+        {
+            result.append("Weapon is not in the selected style's supported path. ")
+                    .append("Equip a supported weapon or empty the slot to analyze it.\n\n");
+        }
+        Item ammo = equipment.getItem(EquipmentInventorySlot.AMMO.getSlotIdx());
+        boolean hasAmmo = ammo != null && ammo.getId() > 0;
+        boolean knownAmmo = !hasAmmo || GearSmithAmmoCompatibility.arrowTier(ammo.getId()) > 0;
+        boolean bowSupported = hasWeapon && wornWeapon != null &&
+                GearSmithAmmoCompatibility.maxArrowTier(weapon.getId()) > 0;
+        boolean usableBow = bowSupported &&
+                profile.getLevel(wornWeapon.requiredSkill) >= wornWeapon.requiredLevel &&
+                (!wornWeapon.members || profile.isMembersWorld());
+        boolean ammoSafe = style == GearSmithCombatStyle.RANGED && usableBow && knownAmmo;
+        boolean ammoUsable = hasAmmo && ammoSafe &&
+                GearSmithAmmoCompatibility.canFire(weapon.getId(), ammo.getId()) &&
+                (GearSmithAmmoCompatibility.arrowTier(ammo.getId()) < 6 || profile.isMembersWorld());
+
+        if (style == GearSmithCombatStyle.RANGED)
+        {
+            result.append("Ammo budget: ")
+                    .append(GearSmithAmmoCompatibility.PURCHASE_QUANTITY)
+                    .append(" arrows per purchase. Recommendations use the currently equipped bow.\n");
+            if (!hasWeapon)
+            {
+                result.append("Equip a supported bow first to analyze ammunition.\n");
+            }
+            else if (!usableBow)
+            {
+                result.append("Ammunition requires an eligible supported shortbow or longbow.\n");
+            }
+            if (!knownAmmo)
+            {
+                result.append("Equipped ammunition is not in the supported arrow catalog. ")
+                        .append("Bow and ammo upgrades are skipped.\n");
+            }
+            else if (hasAmmo && ammoSafe && !ammoUsable)
+            {
+                result.append("Equipped arrows cannot be used with this bow or world. ")
+                        .append("Ammo comparison treats them as unusable.\n");
+            }
+            result.append("\n");
+        }
 
         Map<EquipmentInventorySlot, List<Upgrade>> paths =
                 new EnumMap<>(EquipmentInventorySlot.class);
 
+        Map<EquipmentInventorySlot, List<Upgrade>> goals = new EnumMap<>(EquipmentInventorySlot.class);
+
         for (GearSmithEquipmentCatalog.Entry entry : GearSmithEquipmentCatalog.ITEMS)
         {
-            // The current catalog is melee-focused and only supports scimitars.
-            if (hasWeapon && !hasScimitar &&
-                    (entry.slot == EquipmentInventorySlot.WEAPON ||
-                     entry.slot == EquipmentInventorySlot.SHIELD))
+            if (!entry.supports(style))
+            {
+                continue;
+            }
+            // All currently catalogued melee weapons are one-handed. Permit
+            // same-style cross-family upgrades; evaluate() still requires an
+            // equal attack speed for occupied slots.
+            if (entry.slot == EquipmentInventorySlot.WEAPON &&
+                    (!matchingWeapon || (hasWeapon &&
+                            !style.isMelee() &&
+                            !entry.weaponFamily.equals(wornWeapon.weaponFamily))))
+            {
+                continue;
+            }
+            if (style == GearSmithCombatStyle.RANGED &&
+                    entry.slot == EquipmentInventorySlot.WEAPON)
+            {
+                // From an empty slot prefer the shortbow path; don't compare
+                // slower longbows to shortbows without DPS modelling.
+                if (!knownAmmo || (!hasWeapon && !"SHORTBOW".equals(entry.weaponFamily)) ||
+                        (hasAmmo && (!GearSmithAmmoCompatibility.canFire(entry.itemId, ammo.getId()) ||
+                         (GearSmithAmmoCompatibility.arrowTier(ammo.getId()) >= 6 && !profile.isMembersWorld()))))
+                {
+                    continue;
+                }
+            }
+            if (entry.slot == EquipmentInventorySlot.AMMO &&
+                    (!ammoSafe || !GearSmithAmmoCompatibility.canFire(weapon.getId(), entry.itemId)))
+            {
+                continue;
+            }
+            if (entry.slot == EquipmentInventorySlot.SHIELD && !shieldSafe)
             {
                 continue;
             }
 
             Item equipped = equipment.getItem(entry.slot.getSlotIdx());
-            Upgrade upgrade = evaluate(entry, equipped, budget);
+            Upgrade upgrade = evaluate(entry, equipped, budget, style,
+                    entry.slot == EquipmentInventorySlot.AMMO && hasAmmo && !ammoUsable);
 
             if (upgrade != null)
             {
-                paths.computeIfAbsent(entry.slot, slot -> new ArrayList<>())
-                        .add(upgrade);
+                // Unseen activity rewards never enter the affordable pool.
+                Map<EquipmentInventorySlot, List<Upgrade>> destination =
+                        upgrade.activity != null && upgrade.ownedSource == null ? goals : paths;
+                destination.computeIfAbsent(entry.slot, slot -> new ArrayList<>()).add(upgrade);
             }
         }
 
-        // Find only the closest improving tier in each slot.
-        // Higher tiers cannot displace the next step just because of price.
-        List<Upgrade> nextSteps = new ArrayList<>();
-        for (List<Upgrade> candidates : paths.values())
+        // Compare every improving item, not just the next progression tier.
+        // Keep one affordable and eligible winner per slot.
+        Map<EquipmentInventorySlot, Upgrade> winners =
+                new EnumMap<>(EquipmentInventorySlot.class);
+        for (Map.Entry<EquipmentInventorySlot, List<Upgrade>> path : paths.entrySet())
         {
-            candidates.sort(TIER_ORDER);
-            nextSteps.add(candidates.get(0));
+            path.getValue().stream()
+                    .filter(u -> u.category() == AFFORDABLE)
+                    .min(BEST_ORDER)
+                    .ifPresent(u -> winners.put(path.getKey(), u));
         }
-        nextSteps.sort(VALUE_ORDER);
+        List<Upgrade> bestAvailable = new ArrayList<>(winners.values());
+        bestAvailable.sort(VALUE_ORDER);
 
-        // Show exactly one next tier per slot, ordered by eligibility,
-        // affordability, then estimated GP per improvement point.
-        if (nextSteps.isEmpty())
+        if (bestAvailable.isEmpty())
         {
-            result.append("No improving next-tier item found in the current catalog.\n\n");
+            result.append("No verified eligible upgrades within budget in the current catalog.\n\n");
         }
 
         boolean first = true;
-        for (Upgrade upgrade : nextSteps)
+        for (Upgrade upgrade : bestAvailable)
         {
             result.append(upgrade.entry.slot.name());
             if (first && upgrade.category() == AFFORDABLE)
@@ -113,9 +217,39 @@ public class GearSmithUpgradeEngine
                 result.append(" - BEST VALUE");
             }
             result.append("\n");
-            appendUpgrade(result, upgrade);
+            appendUpgrade(result, upgrade, style);
             result.append("\n--------------------\n\n");
             first = false;
+        }
+
+        // One compact goal per applicable slot; do not displace an available
+        // upgrade or claim an unseen reward has not been earned.
+        boolean goalHeading = false;
+        if (profile.isMembersWorld())
+        {
+            for (Map.Entry<EquipmentInventorySlot, List<Upgrade>> path : goals.entrySet())
+            {
+                Upgrade winner = winners.get(path.getKey());
+                Upgrade goal = path.getValue().stream()
+                        .filter(u -> winner == null || u.gain > winner.gain)
+                        .min(Comparator.comparing((Upgrade u) -> !u.missing.isEmpty())
+                                .thenComparingInt(u -> u.activity.order)
+                                .thenComparing(BEST_ORDER))
+                        .orElse(null);
+                if (goal == null) continue;
+                if (!goalHeading)
+                {
+                    result.append("ACTIVITY GOALS (not immediate upgrades)\n\n");
+                    goalHeading = true;
+                }
+                result.append(goal.entry.slot.name()).append(": ").append(goal.itemName)
+                        .append("\nOwnership unverified. ").append(goal.activity.route).append("\n");
+                if (!goal.missing.isEmpty())
+                {
+                    result.append("Requires: ").append(String.join(", ", goal.missing)).append("\n");
+                }
+                result.append("Acquisition cost/time not included.\n\n");
+            }
         }
 
         result.append("OTHER EQUIPMENT SLOTS\n");
@@ -137,43 +271,58 @@ public class GearSmithUpgradeEngine
         // already owns the best possible item.
         for (EquipmentInventorySlot slot : slots)
         {
-            if (paths.containsKey(slot))
+            if (winners.containsKey(slot))
             {
                 continue;
             }
 
             boolean catalogued = GearSmithEquipmentCatalog.ITEMS.stream()
-                    .anyMatch(entry -> entry.slot == slot);
+                    .anyMatch(entry -> entry.slot == slot && entry.supports(style));
 
             result.append(slot.name()).append(": ");
             if (!catalogued)
             {
-                result.append("Not in catalog");
+                result.append("Not in selected style catalog");
             }
-            else if (hasWeapon && !hasScimitar &&
-                    (slot == EquipmentInventorySlot.WEAPON ||
-                     slot == EquipmentInventorySlot.SHIELD))
+            else if (slot == EquipmentInventorySlot.AMMO && !ammoSafe)
             {
-                result.append("Weapon type not supported");
+                result.append(!knownAmmo ? "Equipped ammo not supported" :
+                        "Equip an eligible supported bow");
+            }
+            else if ((slot == EquipmentInventorySlot.WEAPON &&
+                    (!matchingWeapon || (style == GearSmithCombatStyle.RANGED && !knownAmmo))) ||
+                    (slot == EquipmentInventorySlot.SHIELD && !shieldSafe))
+            {
+                result.append("Weapon compatibility not supported");
+            }
+            else if (!paths.containsKey(slot) && goals.containsKey(slot) && profile.isMembersWorld())
+            {
+                result.append("See activity goal; ownership unverified");
+            }
+            else if (paths.containsKey(slot))
+            {
+                appendUnavailable(result, paths.get(slot));
             }
             else
             {
-                result.append("No verified next upgrade");
+                result.append("No verified stat improvement");
             }
             result.append("\n");
         }
 
-        result.append("\nBudget is checked per item, not for the total loadout. ")
-                .append("Based on known melee progression tiers and ")
-                .append("estimated GP per stat improvement.");
+        result.append("\nBudget is checked per item (per arrow batch for ammo), not for the total loadout. ")
+                .append("Best available = highest tracked stat improvement ")
+                .append("among eligible, affordable catalog items. Equal gains favour lower cost. ")
+                .append("Best value compares the selected upgrades by GP per improvement point. ")
+                .append("Not a DPS or complete loadout calculation.");
         return result.toString();
     }
 
     private Upgrade evaluate(GearSmithEquipmentCatalog.Entry entry,
-                             Item equipped, long budget)
+                             Item equipped, long budget, GearSmithCombatStyle style,
+                             boolean unusableAmmo)
     {
         boolean empty = equipped == null || equipped.getId() <= 0;
-        int currentTier = 0;
         String currentName = "Empty";
         ItemEquipmentStats current = ItemEquipmentStats.builder().build();
 
@@ -185,28 +334,17 @@ public class GearSmithUpgradeEngine
             }
 
             currentName = name(equipped.getId());
-            current = stats(equipped.getId());
-            if (current == null)
+            if (unusableAmmo)
             {
-                return null;
+                currentName += " (unusable; effective bonuses 0)";
             }
-
-            // Unknown equipped items are compared on stats; do not invent
-            // their tier or infer an equipment requirement.
-            currentTier = -1;
-            for (GearSmithEquipmentCatalog.Entry known :
-                    GearSmithEquipmentCatalog.ITEMS)
+            else
             {
-                if (known.itemId == equipped.getId() && known.slot == entry.slot)
+                current = stats(equipped.getId());
+                if (current == null)
                 {
-                    currentTier = known.tier;
-                    break;
+                    return null;
                 }
-            }
-
-            if (currentTier >= 0 && entry.tier <= currentTier)
-            {
-                return null;
             }
         }
 
@@ -222,7 +360,7 @@ public class GearSmithUpgradeEngine
             return null;
         }
 
-        double gain = improvement(current, candidate);
+        double gain = improvement(current, candidate, style);
         if (gain <= 0)
         {
             return null;
@@ -230,19 +368,8 @@ public class GearSmithUpgradeEngine
 
         List<String> missing = new ArrayList<>();
 
-        if (entry.requiredSkill != null)
-        {
-            int level = profile.getLevel(entry.requiredSkill);
-            if (level < 0)
-            {
-                missing.add(entry.requiredSkill.name() + " level not checked");
-            }
-            else if (level < entry.requiredLevel)
-            {
-                missing.add(entry.requiredLevel + " " + entry.requiredSkill.name()
-                        + " (current: " + level + ")");
-            }
-        }
+        checkSkill(missing, entry.requiredSkill, entry.requiredLevel);
+        checkSkill(missing, entry.secondarySkill, entry.secondaryLevel);
 
         if (entry.members && !profile.isMembersWorld())
         {
@@ -262,26 +389,179 @@ public class GearSmithUpgradeEngine
             }
         }
 
-        return new Upgrade(entry, currentName, currentTier, current,
-                name(entry.itemId), candidate, itemManager.getItemPrice(entry.itemId),
-                budget, gain, missing);
+        if (entry.isDiaryReward())
+        {
+            GearSmithDiaryProgress.RewardState state = profile.getDiaries()
+                    .getState(entry.diaryRegion, entry.diaryTier);
+
+            if (state == GearSmithDiaryProgress.RewardState.UNKNOWN)
+            {
+                missing.add(diaryLabel(entry) + " reward (not checked)");
+            }
+            else if (state == GearSmithDiaryProgress.RewardState.NOT_CLAIMED)
+            {
+                missing.add("Complete and claim " + diaryLabel(entry) + " reward");
+            }
+        }
+
+        if (entry.itemId == 22109 && !profile.isQuestComplete(net.runelite.api.Quest.ANIMAL_MAGNETISM))
+        {
+            missing.add("Animal Magnetism");
+        }
+
+        long price = entry.fixedCost == null
+                ? itemManager.getItemPrice(entry.itemId)
+                : entry.fixedCost;
+
+        // Untradeable upgrades have explicit purchase recipes. A missing
+        // component price remains unknown; never use an untradeable GE price.
+        if (entry.itemId == 24271)
+        {
+            long jaw = itemManager.getItemPrice(24268);
+            long helm = !empty && equipped.getId() == 10828
+                    ? 0L : itemManager.getItemPrice(10828);
+            price = jaw > 0 && (helm > 0 || (!empty && equipped.getId() == 10828))
+                    ? jaw + helm : 0L;
+        }
+        else if (entry.itemId == 10499)
+        {
+            long steelArrow = itemManager.getItemPrice(886);
+            long replacementFee = !empty && equipped.getId() == 10498 ? 0L : 999L;
+            price = steelArrow > 0 ? steelArrow * 75L + replacementFee : 0L;
+        }
+
+        // Barrows gloves are discounted after claiming the Elite
+        // Lumbridge & Draynor diary reward. Otherwise use the base price.
+        if (entry.itemId == 7462 && entry.fixedCost != null &&
+                profile.getDiaries().isRewardClaimed(
+                        GearSmithDiaryProgress.Region.LUMBRIDGE,
+                        GearSmithDiaryProgress.Tier.ELITE))
+        {
+            price = 104000L;
+        }
+
+        int quantity = entry.slot == EquipmentInventorySlot.AMMO
+                ? GearSmithAmmoCompatibility.PURCHASE_QUANTITY : 1;
+        String ownedSource = ownership.source(entry.itemId, quantity);
+        GearSmithActivityRewards.Goal activity = GearSmithActivityRewards.GOALS.get(entry.itemId);
+        return new Upgrade(entry, currentName, current,
+                name(entry.itemId), candidate, ownedSource != null ? 0L : price * quantity,
+                budget, gain, missing, quantity, ownedSource, activity);
     }
 
-    private static double improvement(ItemEquipmentStats from, ItemEquipmentStats to)
+    // Report blockers without presenting locked or over-budget gear as an
+    // upgrade recommendation. The lowest known cost is useful for saving GP.
+    private static void appendUnavailable(StringBuilder result, List<Upgrade> candidates)
     {
-        int slash = to.getAslash() - from.getAslash();
-        int strength = to.getStr() - from.getStr();
+        long lowestCost = Long.MAX_VALUE;
+        boolean overBudget = false;
+        boolean unknownPrice = false;
+        for (Upgrade upgrade : candidates)
+        {
+            if (upgrade.category() == OVER_BUDGET)
+            {
+                overBudget = true;
+                lowestCost = Math.min(lowestCost, upgrade.price);
+            }
+            else if (upgrade.category() == UNKNOWN_PRICE)
+            {
+                unknownPrice = true;
+            }
+        }
+
+        if (overBudget)
+        {
+            result.append("No eligible improvement within budget (from ")
+                    .append(gp(lowestCost)).append(")");
+            if (unknownPrice)
+            {
+                result.append("; other prices unavailable");
+            }
+        }
+        else if (unknownPrice)
+        {
+            result.append("Eligible improvement price unavailable");
+        }
+        else
+        {
+            result.append("No eligible improvement; unmet requirements");
+            candidates.stream().min(BEST_ORDER).ifPresent(u ->
+                    result.append(" (example: ")
+                            .append(String.join(", ", u.missing)).append(")"));
+        }
+    }
+
+    private static String diaryLabel(GearSmithEquipmentCatalog.Entry entry)
+    {
+        return entry.diaryRegion.name().replace('_', ' ') + " "
+                + entry.diaryTier.name() + " diary";
+    }
+
+    private void checkSkill(List<String> missing, net.runelite.api.Skill skill, int required)
+    {
+        if (skill == null)
+        {
+            return;
+        }
+
+        int level = profile.getLevel(skill);
+        if (level < 0)
+        {
+            missing.add(skill.name() + " level not checked");
+        }
+        else if (level < required)
+        {
+            missing.add(required + " " + skill.name() + " (current: " + level + ")");
+        }
+    }
+
+    private static GearSmithEquipmentCatalog.Entry findEntry(int id)
+    {
+        for (GearSmithEquipmentCatalog.Entry entry : GearSmithEquipmentCatalog.ITEMS)
+        {
+            if (entry.itemId == id)
+            {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private static double improvement(ItemEquipmentStats from, ItemEquipmentStats to,
+                                      GearSmithCombatStyle style)
+    {
+        int attack = style.attack(to) - style.attack(from);
+        double power = style.power(to) - style.power(from);
         int stabDef = to.getDstab() - from.getDstab();
         int slashDef = to.getDslash() - from.getDslash();
         int crushDef = to.getDcrush() - from.getDcrush();
 
-        // Conservative melee comparisons, not a DPS simulation.
-        if (slash < 0 || strength < 0 || stabDef < 0 || slashDef < 0 || crushDef < 0)
+        if (attack < 0 || power < 0)
         {
             return -1;
         }
 
-        return slash + strength + (stabDef + slashDef + crushDef) / 3.0;
+        if (style.isMelee())
+        {
+            // Higher offensive bonuses can justify losing some defence
+            // (e.g. Fury -> Torture); for defence-only changes remain strict.
+            if (attack + power == 0 && (stabDef < 0 || slashDef < 0 || crushDef < 0))
+            {
+                return -1;
+            }
+            return attack + power + Math.max(0, (stabDef + slashDef + crushDef) / 3.0);
+        }
+
+        // Offensive accuracy and power are the priority in ranged/magic.
+        // An offensive improvement may trade away defence; a defence-only
+        // improvement must not reduce melee or selected-style defence.
+        int defence = style.styleDefence(to) - style.styleDefence(from);
+        if (attack + power == 0 &&
+                (stabDef < 0 || slashDef < 0 || crushDef < 0 || defence < 0))
+        {
+            return -1;
+        }
+        return attack + power + Math.max(0, defence) * 0.25;
     }
 
     private String name(int itemId)
@@ -300,50 +580,115 @@ public class GearSmithUpgradeEngine
         return String.format(Locale.US, "%,d GP", amount);
     }
 
-    private static void appendUpgrade(StringBuilder result, Upgrade upgrade)
+    private static void appendUpgrade(StringBuilder result, Upgrade upgrade,
+                                      GearSmithCombatStyle style)
     {
         result.append("Currently equipped:\n")
                 .append(upgrade.currentName).append("\n");
 
-        if (upgrade.currentTier > 0)
-        {
-            result.append("Tier ").append(upgrade.currentTier).append("\n");
-        }
-        else if (upgrade.currentTier < 0)
-        {
-            result.append("Tier not catalogued\n");
-        }
-
-        result.append("\nNext tier:\n")
-                .append(upgrade.itemName).append("\n")
-                .append("Tier ").append(upgrade.entry.tier).append("\n\n")
-                .append("Slash attack: ").append(upgrade.current.getAslash())
-                .append(" -> ").append(upgrade.bonuses.getAslash()).append("\n")
-                .append("Melee strength: ").append(upgrade.current.getStr())
-                .append(" -> ").append(upgrade.bonuses.getStr()).append("\n")
+        result.append("\nBest available:\n")
+                .append(upgrade.itemName).append("\n\n")
+                .append(style.attackLabel()).append(": ")
+                .append(style.attack(upgrade.current))
+                .append(" -> ").append(style.attack(upgrade.bonuses)).append("\n")
+                .append(style.powerLabel()).append(": ")
+                .append(String.format(Locale.US, "%.1f", style.power(upgrade.current)))
+                .append(" -> ")
+                .append(String.format(Locale.US, "%.1f", style.power(upgrade.bonuses)))
+                .append("\n")
                 .append("Melee defence (stab/slash/crush):\n")
                 .append(upgrade.current.getDstab()).append("/")
                 .append(upgrade.current.getDslash()).append("/")
                 .append(upgrade.current.getDcrush()).append(" -> ")
                 .append(upgrade.bonuses.getDstab()).append("/")
                 .append(upgrade.bonuses.getDslash()).append("/")
-                .append(upgrade.bonuses.getDcrush()).append("\n\n")
-                .append("Estimated price: ")
-                .append(upgrade.price > 0 ? gp(upgrade.price) : "Unavailable")
-                .append("\n");
+                .append(upgrade.bonuses.getDcrush()).append("\n");
 
-        if (upgrade.price <= 0)
+        if (!style.isMelee())
         {
-            result.append("Budget: Price unavailable\n");
+            result.append(style == GearSmithCombatStyle.MAGIC ? "Magic defence: " : "Ranged defence: ")
+                    .append(style.styleDefence(upgrade.current)).append(" -> ")
+                    .append(style.styleDefence(upgrade.bonuses)).append("\n");
         }
-        else if (upgrade.price > upgrade.budget)
+        result.append("\n");
+
+        if (upgrade.entry.isDiaryReward())
         {
-            result.append("Budget: Over by ")
-                    .append(gp(upgrade.price - upgrade.budget)).append("\n");
+            result.append("Source: ").append(diaryLabel(upgrade.entry)).append("\n");
+        }
+
+        if (upgrade.entry.itemId == 24271)
+        {
+            result.append("Obtain: Combine Neitiznot helm and basilisk jaw after speaking to Olaf the Bard.\n");
+        }
+        else if (upgrade.entry.itemId == 10499)
+        {
+            result.append("Obtain from Ava: 75 steel arrows and attractor or 999 GP. ")
+                    .append("Quest reward may already be owned.\n");
+        }
+        if (upgrade.entry.itemId == 10498 || upgrade.entry.itemId == 10499)
+        {
+            result.append("Ammo recovery can be blocked by torso armour; not scored.\n");
+        }
+        if (upgrade.entry.itemId == 4151)
+        {
+            result.append("No dedicated Strength-only training style.\n");
+        }
+        if (isBarrowsArmour(upgrade.entry.itemId))
+        {
+            result.append("Degrades in combat; repair costs and set effects not included.\n");
+        }
+        if (upgrade.entry.fixedCost != null)
+        {
+            result.append("Obtain from: ").append(upgrade.entry.acquisitionSource)
+                    .append("\n");
+        }
+
+        if (upgrade.ownedSource != null)
+        {
+            result.append("Owned: ").append(upgrade.ownedSource)
+                    .append("\nAdditional purchase cost: 0 GP\n");
+        }
+        else if (upgrade.entry.fixedCost != null && upgrade.entry.fixedCost == 0)
+        {
+            if (upgrade.isFreeReward())
+            {
+                result.append("Cost: Free reward or reclaim (0 GP)\n")
+                        .append("Budget: No GE purchase required\n");
+            }
+            else
+            {
+                result.append("Cost: Free after unlocking; unlock costs not estimated\n");
+            }
         }
         else
         {
-            result.append("Budget: Within budget\n");
+            if (upgrade.quantity > 1 && upgrade.price > 0)
+            {
+                result.append("Estimated price per arrow: ")
+                        .append(gp(upgrade.price / upgrade.quantity)).append("\n");
+            }
+            result.append(upgrade.quantity > 1
+                            ? "Estimated cost (" + upgrade.quantity + " arrows): "
+                            : (upgrade.entry.itemId == 24271 || upgrade.entry.itemId == 10499
+                                    ? "Estimated component cost: "
+                                    : (upgrade.entry.fixedCost != null ? "Shop price: " : "Estimated GE price: ")))
+                    .append(upgrade.price > 0 ? gp(upgrade.price) : "Unavailable")
+                    .append("\n");
+
+            if (upgrade.price <= 0)
+            {
+                result.append("Budget: Price unavailable\n");
+            }
+            else if (upgrade.price > upgrade.budget)
+            {
+                result.append("Budget: Over by ")
+                        .append(gp(upgrade.price - upgrade.budget)).append("\n");
+            }
+            else
+            {
+                result.append("Budget: Within budget\n");
+            }
         }
 
         if (upgrade.missing.isEmpty())
@@ -356,10 +701,25 @@ public class GearSmithUpgradeEngine
                     .append(String.join(", ", upgrade.missing)).append("\n");
         }
 
-        if (upgrade.price > 0)
+        result.append(String.format(Locale.US,
+                "Improvement score: %,.1f\n", upgrade.gain));
+        result.append(String.format(Locale.US,
+                "Value: %,.1f GP per improvement point\n", upgrade.valueScore()));
+    }
+
+    private static boolean isBarrowsArmour(int id)
+    {
+        switch (id)
         {
-            result.append(String.format(Locale.US,
-                    "Value: %,.1f GP per improvement point\n", upgrade.valueScore()));
+            case 4708: case 4712: case 4714:
+            case 4716: case 4720: case 4722:
+            case 4724: case 4728: case 4730:
+            case 4732: case 4736: case 4738:
+            case 4745: case 4749: case 4751:
+            case 4753: case 4757: case 4759:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -367,7 +727,6 @@ public class GearSmithUpgradeEngine
     {
         final GearSmithEquipmentCatalog.Entry entry;
         final String currentName;
-        final int currentTier;
         final ItemEquipmentStats current;
         final String itemName;
         final ItemEquipmentStats bonuses;
@@ -375,15 +734,18 @@ public class GearSmithUpgradeEngine
         final long budget;
         final double gain;
         final List<String> missing;
+        final int quantity;
+        final String ownedSource;
+        final GearSmithActivityRewards.Goal activity;
 
         Upgrade(GearSmithEquipmentCatalog.Entry entry,
-                String currentName, int currentTier, ItemEquipmentStats current,
+                String currentName, ItemEquipmentStats current,
                 String itemName, ItemEquipmentStats bonuses,
-                long price, long budget, double gain, List<String> missing)
+                long price, long budget, double gain, List<String> missing, int quantity,
+                String ownedSource, GearSmithActivityRewards.Goal activity)
         {
             this.entry = entry;
             this.currentName = currentName;
-            this.currentTier = currentTier;
             this.current = current;
             this.itemName = itemName;
             this.bonuses = bonuses;
@@ -391,6 +753,14 @@ public class GearSmithUpgradeEngine
             this.budget = budget;
             this.gain = gain;
             this.missing = List.copyOf(missing);
+            this.quantity = quantity;
+            this.ownedSource = ownedSource;
+            this.activity = activity;
+        }
+
+        boolean isFreeReward()
+        {
+            return entry.fixedCost != null && entry.fixedCost == 0 && missing.isEmpty();
         }
 
         int category()
@@ -398,6 +768,10 @@ public class GearSmithUpgradeEngine
             if (!missing.isEmpty())
             {
                 return LOCKED;
+            }
+            if (ownedSource != null || isFreeReward())
+            {
+                return AFFORDABLE;
             }
             if (price <= 0)
             {
@@ -408,7 +782,8 @@ public class GearSmithUpgradeEngine
 
         double valueScore()
         {
-            return price > 0 ? price / gain : Double.POSITIVE_INFINITY;
+            return ownedSource != null || isFreeReward() ? 0.0 :
+                    (price > 0 ? price / gain : Double.POSITIVE_INFINITY);
         }
     }
 }

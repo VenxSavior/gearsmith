@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -34,6 +35,24 @@ public final class GearSmithEquipmentCatalog
         public final boolean members;
         public final Quest requiredQuest;
         public final int tier;
+        public final GearSmithDiaryProgress.Region diaryRegion;
+        public final GearSmithDiaryProgress.Tier diaryTier;
+        public final Long fixedCost;
+        public final String acquisitionSource;
+        public final Set<GearSmithCombatStyle> styles;
+        public final String weaponFamily;
+        public final Skill secondarySkill;
+        public final int secondaryLevel;
+
+        public boolean supports(GearSmithCombatStyle style)
+        {
+            return styles.contains(style);
+        }
+
+        public boolean isDiaryReward()
+        {
+            return diaryRegion != null && diaryTier != null;
+        }
 
         public Entry(
                 int itemId,
@@ -42,7 +61,15 @@ public final class GearSmithEquipmentCatalog
                 int requiredLevel,
                 boolean members,
                 Quest requiredQuest,
-                int tier)
+                int tier,
+                GearSmithDiaryProgress.Region diaryRegion,
+                GearSmithDiaryProgress.Tier diaryTier,
+                Long fixedCost,
+                String acquisitionSource,
+                Set<GearSmithCombatStyle> styles,
+                String weaponFamily,
+                Skill secondarySkill,
+                int secondaryLevel)
         {
             this.itemId = itemId;
             this.slot = slot;
@@ -51,6 +78,14 @@ public final class GearSmithEquipmentCatalog
             this.members = members;
             this.requiredQuest = requiredQuest;
             this.tier = tier;
+            this.diaryRegion = diaryRegion;
+            this.diaryTier = diaryTier;
+            this.fixedCost = fixedCost;
+            this.acquisitionSource = acquisitionSource;
+            this.styles = Set.copyOf(styles);
+            this.weaponFamily = weaponFamily;
+            this.secondarySkill = secondarySkill;
+            this.secondaryLevel = secondaryLevel;
         }
     }
 
@@ -135,10 +170,10 @@ public final class GearSmithEquipmentCatalog
     {
         String[] columns = line.split(",", -1);
 
-        if (columns.length != 7)
+        if (columns.length != 15)
         {
             throw new IllegalArgumentException(
-                    "Expected exactly seven columns."
+                    "Expected exactly fifteen columns."
             );
         }
 
@@ -205,6 +240,87 @@ public final class GearSmithEquipmentCatalog
             );
         }
 
+        if (columns[7].isEmpty() != columns[8].isEmpty())
+        {
+            throw new IllegalArgumentException(
+                    "Diary region and tier must both be specified."
+            );
+        }
+
+        GearSmithDiaryProgress.Region diaryRegion = columns[7].isEmpty()
+                ? null : GearSmithDiaryProgress.Region.valueOf(columns[7]);
+        GearSmithDiaryProgress.Tier diaryTier = columns[8].isEmpty()
+                ? null : GearSmithDiaryProgress.Tier.valueOf(columns[8]);
+
+        if (diaryRegion != null && !members)
+        {
+            throw new IllegalArgumentException("Diary rewards must be members items.");
+        }
+
+        Long fixedCost = columns[9].isEmpty()
+                ? null : Long.valueOf(columns[9]);
+
+        if (fixedCost != null && (fixedCost < 0 || columns[10].isEmpty()))
+        {
+            throw new IllegalArgumentException(
+                    "Fixed acquisition cost must be non-negative and have a source."
+            );
+        }
+
+        if (diaryRegion != null && (fixedCost == null || fixedCost != 0))
+        {
+            throw new IllegalArgumentException("Diary reward must have zero acquisition cost.");
+        }
+
+        if (fixedCost != null && fixedCost == 0 &&
+                diaryRegion == null && requiredQuest == null)
+        {
+            throw new IllegalArgumentException("Free reward needs an unlock requirement.");
+        }
+
+        if (fixedCost == null && !columns[10].isEmpty())
+        {
+            throw new IllegalArgumentException("Source without fixed acquisition cost.");
+        }
+
+        Set<GearSmithCombatStyle> styles = EnumSet.noneOf(GearSmithCombatStyle.class);
+        for (String token : columns[11].split("\\|", -1))
+        {
+            if (token.equals("MELEE"))
+            {
+                styles.add(GearSmithCombatStyle.STAB);
+                styles.add(GearSmithCombatStyle.SLASH);
+                styles.add(GearSmithCombatStyle.CRUSH);
+            }
+            else if (token.equals("ALL"))
+            {
+                styles.addAll(EnumSet.allOf(GearSmithCombatStyle.class));
+            }
+            else
+            {
+                styles.add(GearSmithCombatStyle.valueOf(token));
+            }
+        }
+
+        String weaponFamily = columns[12];
+        if ((slot == EquipmentInventorySlot.WEAPON) != !weaponFamily.isEmpty())
+        {
+            throw new IllegalArgumentException("Weapon family required only for weapons.");
+        }
+
+        Skill secondarySkill = columns[13].isEmpty()
+                ? null : Skill.valueOf(columns[13]);
+        int secondaryLevel = columns[14].isEmpty()
+                ? 0 : Integer.parseInt(columns[14]);
+
+        if ((secondarySkill == null && secondaryLevel != 0) ||
+                (secondarySkill != null &&
+                        (secondaryLevel < 1 || secondaryLevel > 99 ||
+                         secondarySkill == requiredSkill)))
+        {
+            throw new IllegalArgumentException("Invalid second skill requirement.");
+        }
+
         return new Entry(
                 itemId,
                 slot,
@@ -212,7 +328,15 @@ public final class GearSmithEquipmentCatalog
                 requiredLevel,
                 members,
                 requiredQuest,
-                tier
+                tier,
+                diaryRegion,
+                diaryTier,
+                fixedCost,
+                columns[10],
+                styles,
+                weaponFamily,
+                secondarySkill,
+                secondaryLevel
         );
     }
 }

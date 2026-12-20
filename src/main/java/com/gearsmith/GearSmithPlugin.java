@@ -17,6 +17,9 @@ import net.runelite.api.ItemContainer;
 import net.runelite.api.EquipmentInventorySlot;
 
 import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
 
@@ -35,365 +38,410 @@ import net.runelite.client.ui.NavigationButton;
 
 @Slf4j
 @PluginDescriptor(
-		name = "GearSmith",
-		description = "Forge your path to better gear.",
-		tags = {"gear", "equipment", "upgrades", "calculator"}
+                name = "GearSmith",
+                description = "Forge your path to better gear.",
+                tags = {"gear", "equipment", "upgrades", "calculator"}
 )
 public class GearSmithPlugin extends Plugin
 {
-	// RuneLite dependencies
-	@Inject
-	private ClientToolbar clientToolbar;
+        // RuneLite dependencies
+        @Inject
+        private ClientToolbar clientToolbar;
 
-	@Inject
-	private Client client;
+        @Inject
+        private Client client;
 
-	@Inject
-	private ClientThread clientThread;
+        @Inject
+        private ClientThread clientThread;
 
-	@Inject
-	private ItemManager itemManager;
+        @Inject
+        private ItemManager itemManager;
 
-	// Plugin state
-	private NavigationButton navigationButton;
+        // Plugin state
+        private NavigationButton navigationButton;
 
-	private volatile GearSmithPanel panel;
+        private volatile GearSmithPanel panel;
+        private boolean refreshPending;
+        private boolean lastBankOpen;
 
-	private volatile long budget = Long.MAX_VALUE;
+        private volatile AnalysisOptions options =
+                        new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH);
 
-	// Plugin startup
-	@Override
-	protected void startUp()
-	{
-		budget = Long.MAX_VALUE;
+        private static final class AnalysisOptions
+        {
+                final long budget;
+                final GearSmithCombatStyle style;
 
-		panel = new GearSmithPanel(value ->
-		{
-			budget = value;
+                AnalysisOptions(long budget, GearSmithCombatStyle style)
+                {
+                        this.budget = budget;
+                        this.style = style;
+                }
+        }
 
-			clientThread.invokeLater(
-					this::refreshEquipment
-			);
-		});
+        // Plugin startup
+        @Override
+        protected void startUp()
+        {
+                options = new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH);
 
-		navigationButton = NavigationButton.builder()
-				.tooltip("GearSmith")
-				.icon(createIcon())
-				.priority(10)
-				.panel(panel)
-				.build();
+                panel = new GearSmithPanel((value, style) ->
+                {
+                        options = new AnalysisOptions(value, style);
 
-		clientToolbar.addNavigation(navigationButton);
+                        clientThread.invokeLater(
+                                        this::refreshEquipment
+                        );
+                });
 
-		clientThread.invokeLater(this::refreshEquipment);
+                navigationButton = NavigationButton.builder()
+                                .tooltip("GearSmith")
+                                .icon(createIcon())
+                                .priority(10)
+                                .panel(panel)
+                                .build();
 
-		log.info("GearSmith started successfully.");
-	}
+                clientToolbar.addNavigation(navigationButton);
 
-	// Plugin shutdown
-	@Override
-	protected void shutDown()
-	{
-		panel = null;
+                clientThread.invokeLater(this::refreshEquipment);
 
-		if (navigationButton != null)
-		{
-			clientToolbar.removeNavigation(navigationButton);
-			navigationButton = null;
-		}
+                log.info("GearSmith started successfully.");
+        }
 
-		log.info("GearSmith stopped successfully.");
-	}
+        // Plugin shutdown
+        @Override
+        protected void shutDown()
+        {
+                panel = null;
 
-	// Detect login and logout
-	@Subscribe
-	public void onGameStateChanged(GameStateChanged event)
-	{
-		clientThread.invokeLater(this::refreshEquipment);
-	}
+                if (navigationButton != null)
+                {
+                        clientToolbar.removeNavigation(navigationButton);
+                        navigationButton = null;
+                }
 
-	// Detect equipped item changes
-	@Subscribe
-	public void onItemContainerChanged(
-			ItemContainerChanged event)
-	{
-		if (event.getContainerId() == InventoryID.WORN)
-		{
-			clientThread.invokeLater(
-					this::refreshEquipment
-			);
-		}
-	}
+                log.info("GearSmith stopped successfully.");
+        }
 
-	// Read equipment and generate recommendations
-	private void refreshEquipment()
-	{
-		GearSmithPanel target = panel;
+        // Detect login and logout
+        @Subscribe
+        public void onGameStateChanged(GameStateChanged event)
+        {
+                clientThread.invokeLater(this::refreshEquipment);
+        }
 
-		if (target == null)
-		{
-			return;
-		}
+        // Detect equipped item changes
+        @Subscribe
+        public void onItemContainerChanged(
+                        ItemContainerChanged event)
+        {
+                int id = event.getContainerId();
+                if (id == InventoryID.WORN || id == InventoryID.INV || id == InventoryID.BANK)
+                {
+                        refreshPending = true;
+                }
+        }
 
-		if (client.getGameState() != GameState.LOGGED_IN)
-		{
-			updatePanel(
-					target,
-					"Waiting for player login..."
-			);
+        private boolean bankOpen()
+        {
+                Widget items = client.getWidget(InterfaceID.Bankmain.ITEMS);
+                return items != null && !items.isHidden();
+        }
 
-			return;
-		}
+        // Coalesce container changes; closing the bank invalidates its snapshot.
+        @Subscribe
+        public void onGameTick(GameTick event)
+        {
+                if (client.getGameState() != GameState.LOGGED_IN)
+                {
+                        refreshPending = false;
+                        lastBankOpen = false;
+                        return;
+                }
+                boolean open = bankOpen();
+                if (refreshPending || open != lastBankOpen)
+                {
+                        refreshPending = false;
+                        lastBankOpen = open;
+                        refreshEquipment();
+                }
+        }
 
-		ItemContainer equipment =
-				client.getItemContainer(InventoryID.WORN);
+        // Read equipment and generate recommendations
+        private void refreshEquipment()
+        {
+                GearSmithPanel target = panel;
 
-		if (equipment == null)
-		{
-			updatePanel(
-					target,
-					"Waiting for equipment data..."
-			);
+                if (target == null)
+                {
+                        return;
+                }
 
-			return;
-		}
+                if (client.getGameState() != GameState.LOGGED_IN)
+                {
+                        updatePanel(
+                                        target,
+                                        "Waiting for player login..."
+                        );
 
-		StringBuilder result = new StringBuilder();
+                        return;
+                }
 
-		long totalValue = 0;
-		int unknownPrices = 0;
+                ItemContainer equipment =
+                                client.getItemContainer(InventoryID.WORN);
 
-		// Supported equipment slots
-		EquipmentInventorySlot[] slots =
-				{
-						EquipmentInventorySlot.HEAD,
-						EquipmentInventorySlot.CAPE,
-						EquipmentInventorySlot.AMULET,
-						EquipmentInventorySlot.WEAPON,
-						EquipmentInventorySlot.BODY,
-						EquipmentInventorySlot.SHIELD,
-						EquipmentInventorySlot.LEGS,
-						EquipmentInventorySlot.GLOVES,
-						EquipmentInventorySlot.BOOTS,
-						EquipmentInventorySlot.RING,
-						EquipmentInventorySlot.AMMO
-				};
+                if (equipment == null)
+                {
+                        updatePanel(
+                                        target,
+                                        "Waiting for equipment data..."
+                        );
 
-		// Read equipped items
-		for (EquipmentInventorySlot slot : slots)
-		{
-			Item item =
-					equipment.getItem(slot.getSlotIdx());
+                        return;
+                }
 
-			String slotName =
-					slot.name().toLowerCase(Locale.ROOT);
+                StringBuilder result = new StringBuilder();
 
-			result.append(slotName).append(": ");
+                long totalValue = 0;
+                int unknownPrices = 0;
 
-			// Handle empty equipment slots
-			if (item == null || item.getId() <= 0)
-			{
-				result.append("Empty\n\n");
-				continue;
-			}
+                // Supported equipment slots
+                EquipmentInventorySlot[] slots =
+                                {
+                                                EquipmentInventorySlot.HEAD,
+                                                EquipmentInventorySlot.CAPE,
+                                                EquipmentInventorySlot.AMULET,
+                                                EquipmentInventorySlot.WEAPON,
+                                                EquipmentInventorySlot.BODY,
+                                                EquipmentInventorySlot.SHIELD,
+                                                EquipmentInventorySlot.LEGS,
+                                                EquipmentInventorySlot.GLOVES,
+                                                EquipmentInventorySlot.BOOTS,
+                                                EquipmentInventorySlot.RING,
+                                                EquipmentInventorySlot.AMMO
+                                };
 
-			int itemId = item.getId();
+                // Read equipped items
+                for (EquipmentInventorySlot slot : slots)
+                {
+                        Item item =
+                                        equipment.getItem(slot.getSlotIdx());
 
-			String itemName = itemManager
-					.getItemComposition(itemId)
-					.getName();
+                        String slotName =
+                                        slot.name().toLowerCase(Locale.ROOT);
 
-			long price =
-					itemManager.getItemPrice(itemId);
+                        result.append(slotName).append(": ");
 
-			result.append(itemName).append("\n");
+                        // Handle empty equipment slots
+                        if (item == null || item.getId() <= 0)
+                        {
+                                result.append("Empty\n\n");
+                                continue;
+                        }
 
-			// Retrieve estimated item value
-			if (price > 0)
-			{
-				totalValue += price * item.getQuantity();
+                        int itemId = item.getId();
 
-				result.append("Value: ")
-						.append(
-								String.format(
-										Locale.US,
-										"%,d",
-										price
-								)
-						)
-						.append(" GP each\n");
-			}
-			else
-			{
-				unknownPrices++;
+                        String itemName = itemManager
+                                        .getItemComposition(itemId)
+                                        .getName();
 
-				result.append("Value: Unavailable\n");
-			}
+                        long price =
+                                        itemManager.getItemPrice(itemId);
 
-			// Retrieve item equipment bonuses
-			ItemStats stats =
-					itemManager.getItemStats(itemId);
+                        result.append(itemName).append("\n");
 
-			if (stats != null &&
-					stats.getEquipment() != null)
-			{
-				ItemEquipmentStats bonuses =
-						stats.getEquipment();
+                        // Retrieve estimated item value
+                        if (price > 0)
+                        {
+                                totalValue += price * item.getQuantity();
 
-				// Melee attack bonuses
-				result.append("Attack: ")
-						.append("Stab ")
-						.append(bonuses.getAstab())
-						.append(" | Slash ")
-						.append(bonuses.getAslash())
-						.append(" | Crush ")
-						.append(bonuses.getAcrush())
-						.append("\n");
+                                result.append("Value: ")
+                                                .append(
+                                                                String.format(
+                                                                                Locale.US,
+                                                                                "%,d",
+                                                                                price
+                                                                )
+                                                )
+                                                .append(" GP each\n");
+                        }
+                        else
+                        {
+                                unknownPrices++;
 
-				// Magic and ranged attack bonuses
-				result.append("Magic: ")
-						.append(bonuses.getAmagic())
-						.append(" | Ranged: ")
-						.append(bonuses.getArange())
-						.append("\n");
+                                result.append("Value: Unavailable\n");
+                        }
 
-				// Melee defence bonuses
-				result.append("Defence: ")
-						.append("Stab ")
-						.append(bonuses.getDstab())
-						.append(" | Slash ")
-						.append(bonuses.getDslash())
-						.append(" | Crush ")
-						.append(bonuses.getDcrush())
-						.append("\n");
+                        // Retrieve item equipment bonuses
+                        ItemStats stats =
+                                        itemManager.getItemStats(itemId);
 
-				// Magic and ranged defence
-				result.append("Magic Def: ")
-						.append(bonuses.getDmagic())
-						.append(" | Ranged Def: ")
-						.append(bonuses.getDrange())
-						.append("\n");
+                        if (stats != null &&
+                                        stats.getEquipment() != null)
+                        {
+                                ItemEquipmentStats bonuses =
+                                                stats.getEquipment();
 
-				// Strength and prayer
-				result.append("Strength: ")
-						.append(bonuses.getStr())
-						.append(" | Prayer: ")
-						.append(bonuses.getPrayer())
-						.append("\n");
+                                // Melee attack bonuses
+                                result.append("Attack: ")
+                                                .append("Stab ")
+                                                .append(bonuses.getAstab())
+                                                .append(" | Slash ")
+                                                .append(bonuses.getAslash())
+                                                .append(" | Crush ")
+                                                .append(bonuses.getAcrush())
+                                                .append("\n");
 
-				// Ranged strength and magic damage
-				result.append("Ranged Str: ")
-						.append(bonuses.getRstr())
-						.append(" | Magic Dmg: ")
-						.append(bonuses.getMdmg())
-						.append("\n");
-			}
-			else
-			{
-				result.append("Stats unavailable\n");
-			}
+                                // Magic and ranged attack bonuses
+                                result.append("Magic: ")
+                                                .append(bonuses.getAmagic())
+                                                .append(" | Ranged: ")
+                                                .append(bonuses.getArange())
+                                                .append("\n");
 
-			result.append("\n");
-		}
+                                // Melee defence bonuses
+                                result.append("Defence: ")
+                                                .append("Stab ")
+                                                .append(bonuses.getDstab())
+                                                .append(" | Slash ")
+                                                .append(bonuses.getDslash())
+                                                .append(" | Crush ")
+                                                .append(bonuses.getDcrush())
+                                                .append("\n");
 
-		// Total equipment valuation
-		result.insert(
-				0,
-				"Estimated equipment value: "
-						+ String.format(Locale.US, "%,d", totalValue)
-						+ " GP\n"
-						+ "Slots without prices: "
-						+ unknownPrices
-						+ "\n\n"
-		);
+                                // Magic and ranged defence
+                                result.append("Magic Def: ")
+                                                .append(bonuses.getDmagic())
+                                                .append(" | Ranged Def: ")
+                                                .append(bonuses.getDrange())
+                                                .append("\n");
 
-		// Capture the currently logged-in player profile
-		GearSmithPlayerProfile profile =
-				GearSmithPlayerProfile.capture(client);
+                                // Strength and prayer
+                                result.append("Strength: ")
+                                                .append(bonuses.getStr())
+                                                .append(" | Prayer: ")
+                                                .append(bonuses.getPrayer())
+                                                .append("\n");
 
-		// Initialize account-aware recommendation engine
-		GearSmithUpgradeEngine upgradeEngine =
-				new GearSmithUpgradeEngine(
-						profile,
-						itemManager
-				);
+                                // Ranged strength and magic damage
+                                result.append("Ranged Str: ")
+                                                .append(bonuses.getRstr())
+                                                .append(" | Magic Dmg: ")
+                                                .append(bonuses.getMdmg())
+                                                .append("\n");
+                        }
+                        else
+                        {
+                                result.append("Stats unavailable\n");
+                        }
 
-		// Generate recommendations across equipment slots
-		String recommendations =
-				upgradeEngine.recommendEquipment(
-						equipment,
-						budget
-				);
+                        result.append("\n");
+                }
 
-		// Update all three interface tabs
-		updatePanel(
-				target,
-				recommendations,
-				result.toString(),
-				profile.toDisplayText()
-		);
-	}
+                // Total equipment valuation
+                result.insert(
+                                0,
+                                "Estimated equipment value: "
+                                                + String.format(Locale.US, "%,d", totalValue)
+                                                + " GP\n"
+                                                + "Slots without prices: "
+                                                + unknownPrices
+                                                + "\n\n"
+                );
 
-	// Update all tabs with a common status message
-	private void updatePanel(
-			GearSmithPanel target,
-			String message)
-	{
-		updatePanel(
-				target,
-				message,
-				message,
-				message
-		);
-	}
+                // Capture the currently logged-in player profile
+                GearSmithPlayerProfile profile =
+                                GearSmithPlayerProfile.capture(client);
 
-	// Update individual tabs on the Swing thread
-	private void updatePanel(
-			GearSmithPanel target,
-			String upgrades,
-			String equipment,
-			String player)
-	{
-		SwingUtilities.invokeLater(() ->
-		{
-			if (panel == target)
-			{
-				target.setAnalysis(
-						upgrades,
-						equipment,
-						player
-				);
-			}
-		});
-	}
+                // Initialize account-aware recommendation engine
+                GearSmithUpgradeEngine upgradeEngine =
+                                new GearSmithUpgradeEngine(
+                                                profile,
+                                                itemManager,
+                                                new GearSmithOwnership(
+                                                        client.getItemContainer(InventoryID.INV),
+                                                        bankOpen() ? client.getItemContainer(InventoryID.BANK) : null,
+                                                        equipment)
+                                );
 
-	// Create temporary GearSmith anvil icon
-	private BufferedImage createIcon()
-	{
-		BufferedImage image = new BufferedImage(
-				16,
-				16,
-				BufferedImage.TYPE_INT_ARGB
-		);
+                // Generate recommendations across equipment slots
+                AnalysisOptions selected = options;
+                String recommendations =
+                                upgradeEngine.recommendEquipment(
+                                                equipment,
+                                                selected.budget,
+                                                selected.style
+                                );
 
-		Graphics2D graphics = image.createGraphics();
+                // Update all three interface tabs
+                updatePanel(
+                                target,
+                                recommendations,
+                                result.toString(),
+                                profile.toDisplayText()
+                );
+        }
 
-		try
-		{
-			graphics.setColor(
-					new Color(217, 174, 96)
-			);
+        // Update all tabs with a common status message
+        private void updatePanel(
+                        GearSmithPanel target,
+                        String message)
+        {
+                updatePanel(
+                                target,
+                                message,
+                                message,
+                                message
+                );
+        }
 
-			graphics.fillRect(1, 3, 14, 3);
-			graphics.fillRect(4, 6, 8, 3);
-			graphics.fillRect(6, 9, 4, 4);
-			graphics.fillRect(3, 13, 10, 2);
-		}
-		finally
-		{
-			graphics.dispose();
-		}
+        // Update individual tabs on the Swing thread
+        private void updatePanel(
+                        GearSmithPanel target,
+                        String upgrades,
+                        String equipment,
+                        String player)
+        {
+                SwingUtilities.invokeLater(() ->
+                {
+                        if (panel == target)
+                        {
+                                target.setAnalysis(
+                                                upgrades,
+                                                equipment,
+                                                player
+                                );
+                        }
+                });
+        }
 
-		return image;
-	}
+        // Create temporary GearSmith anvil icon
+        private BufferedImage createIcon()
+        {
+                BufferedImage image = new BufferedImage(
+                                16,
+                                16,
+                                BufferedImage.TYPE_INT_ARGB
+                );
+
+                Graphics2D graphics = image.createGraphics();
+
+                try
+                {
+                        graphics.setColor(
+                                        new Color(217, 174, 96)
+                        );
+
+                        graphics.fillRect(1, 3, 14, 3);
+                        graphics.fillRect(4, 6, 8, 3);
+                        graphics.fillRect(6, 9, 4, 4);
+                        graphics.fillRect(3, 13, 10, 2);
+                }
+                finally
+                {
+                        graphics.dispose();
+                }
+
+                return image;
+        }
 }
