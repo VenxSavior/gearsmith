@@ -4,6 +4,9 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
+import java.util.Map;
+import java.util.HashMap;
+import net.runelite.client.util.AsyncBufferedImage;
 
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -366,20 +369,42 @@ public class GearSmithPlugin extends Plugin
 
                 // Generate recommendations across equipment slots
                 AnalysisOptions selected = options;
-                String recommendations =
-                                upgradeEngine.recommendEquipment(
+                GearSmithAnalysis recommendations =
+                                upgradeEngine.analyzeEquipment(
                                                 equipment,
                                                 selected.budget,
                                                 selected.style
                                 );
 
-                // Update all three interface tabs
-                updatePanel(
-                                target,
-                                recommendations,
-                                result.toString(),
-                                profile.toDisplayText()
-                );
+                // Request item sprites on the client thread. Swing mutations
+                // are dispatched separately, after the immutable plan is ready.
+                Map<Integer, AsyncBufferedImage> sprites = new HashMap<>();
+                for (GearSmithAnalysis.Card card : recommendations.upgrades)
+                {
+                        requestSprite(sprites, card.currentId);
+                        requestSprite(sprites, card.itemId);
+                }
+                for (GearSmithAnalysis.Goal goal : recommendations.goals)
+                {
+                        requestSprite(sprites, goal.itemId);
+                }
+                String gearText = result.toString();
+                String playerText = profile.toDisplayText();
+                SwingUtilities.invokeLater(() ->
+                {
+                        if (panel == target)
+                        {
+                                target.setAnalysis(recommendations, sprites, gearText, playerText);
+                        }
+                });
+        }
+
+        private void requestSprite(Map<Integer, AsyncBufferedImage> sprites, int itemId)
+        {
+                if (itemId > 0 && !sprites.containsKey(itemId))
+                {
+                        sprites.put(itemId, itemManager.getImage(itemId));
+                }
         }
 
         // Update all tabs with a common status message

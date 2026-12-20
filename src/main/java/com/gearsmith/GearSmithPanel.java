@@ -5,6 +5,17 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Rectangle;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Map;
+import java.util.Locale;
+import javax.swing.Box;
+import javax.swing.ImageIcon;
+import javax.swing.JToggleButton;
+import javax.swing.Scrollable;
+import javax.swing.SwingUtilities;
+import net.runelite.client.util.AsyncBufferedImage;
 import java.util.function.BiConsumer;
 
 import javax.swing.BorderFactory;
@@ -22,7 +33,18 @@ import net.runelite.client.ui.PluginPanel;
 
 public class GearSmithPanel extends PluginPanel
 {
-    private final JTextArea upgradesArea = createTextArea();
+    private static final Color GOLD = new Color(217, 174, 96);
+    private static final Color GREEN = new Color(130, 206, 144);
+    private static final Color RED = new Color(239, 133, 125);
+    private static final Color MUTED = new Color(175, 175, 175);
+    private static final Color CARD = new Color(48, 48, 48);
+    private static final Color LINE = new Color(72, 72, 72);
+    private final CardList upgradesList = new CardList();
+    private final JScrollPane upgradeScroll = new JScrollPane(upgradesList,
+            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+    private final Set<String> expanded = new HashSet<>();
+    private String lastPlayer;
+    private String lastPlanText;
     private final JTextArea equipmentArea = createTextArea();
     private final JTextArea playerArea = createTextArea();
 
@@ -53,7 +75,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.8.0-alpha.1");
+        JLabel version = new JLabel("v0.9.0-alpha.1");
         version.setForeground(Color.GRAY);
 
         JLabel styleLabel = new JLabel("Combat style");
@@ -130,20 +152,24 @@ public class GearSmithPanel extends PluginPanel
 
         controls.add(title);
         controls.add(version);
+        controls.add(Box.createVerticalStrut(6));
         controls.add(styleLabel);
         controls.add(styleSelect);
+        controls.add(Box.createVerticalStrut(4));
         controls.add(budgetLabel);
         controls.add(budgetField);
         controls.add(budgetStatus);
+        controls.add(Box.createVerticalStrut(4));
         controls.add(analyzeButton);
 
         // Create separate analysis tabs
         JTabbedPane tabs = new JTabbedPane();
 
-        tabs.addTab(
-                "Upgrades",
-                createScrollPane(upgradesArea)
-        );
+        upgradeScroll.setBorder(BorderFactory.createEmptyBorder());
+        upgradeScroll.getVerticalScrollBar().setUnitIncrement(16);
+        upgradeScroll.setPreferredSize(new Dimension(190, 430));
+        upgradesList.add(wrap("Waiting for player login...", MUTED, 120));
+        tabs.addTab("Upgrades", upgradeScroll);
 
         tabs.addTab(
                 "Gear",
@@ -190,17 +216,262 @@ public class GearSmithPanel extends PluginPanel
         return scrollPane;
     }
 
-    public void setAnalysis(
-            String upgrades,
-            String equipment,
-            String player)
+    /** Status-only updates clear old account details immediately. */
+    public void setAnalysis(String upgrades, String equipment, String player)
     {
-        upgradesArea.setText(upgrades);
-        equipmentArea.setText(equipment);
-        playerArea.setText(player);
+        expanded.clear();
+        lastPlayer = null;
+        lastPlanText = null;
+        upgradesList.removeAll();
+        upgradesList.add(wrap(upgrades, MUTED, 120));
+        upgradesList.revalidate();
+        upgradesList.repaint();
+        upgradeScroll.getVerticalScrollBar().setValue(0);
+        setTextTabs(equipment, player);
+    }
 
-        upgradesArea.setCaretPosition(0);
-        equipmentArea.setCaretPosition(0);
-        playerArea.setCaretPosition(0);
+    void setAnalysis(GearSmithAnalysis analysis, Map<Integer, AsyncBufferedImage> sprites,
+                     String equipment, String player)
+    {
+        setTextTabs(equipment, player);
+        boolean samePlayer = analysis.player.equals(lastPlayer);
+        if (samePlayer && analysis.text.equals(lastPlanText))
+        {
+            return;
+        }
+        int scroll = samePlayer ? upgradeScroll.getVerticalScrollBar().getValue() : 0;
+        if (!samePlayer)
+        {
+            expanded.clear();
+        }
+        lastPlayer = analysis.player;
+        lastPlanText = analysis.text;
+        upgradesList.removeAll();
+
+        JPanel summary = card();
+        summary.add(heading("Upgrade plan"));
+        summary.add(wrap(analysis.player + " | " + analysis.style, MUTED, 116));
+        summary.add(metric("Budget", analysis.budget == Long.MAX_VALUE ? "Unlimited" : gp(analysis.budget), Color.WHITE));
+        summary.add(metric("Total cost", gp(analysis.spend), GOLD));
+        summary.add(metric("Remaining", analysis.budget == Long.MAX_VALUE ? "Unlimited" :
+                gp(analysis.budget - analysis.spend), GREEN));
+        summary.add(metric("Slots improved", Integer.toString(analysis.upgrades.size()), Color.WHITE));
+        summary.add(metric("Improvement score", String.format(Locale.US, "%,.1f", analysis.score), Color.WHITE));
+        collapse(summary, "Analysis notes", "notes", wrap(analysis.notes + "\n\n" + analysis.explanation, MUTED, 116));
+        addCard(summary);
+
+        if (analysis.upgrades.isEmpty())
+        {
+            addCard(messageCard("No verified eligible upgrades", "Try a different budget or combat style. See other slots for blockers."));
+        }
+        for (GearSmithAnalysis.Card upgrade : analysis.upgrades)
+        {
+            JPanel panel = card();
+            panel.add(heading(slotName(upgrade.slot.name())));
+            panel.add(wrap(upgrade.bestValue ? "Eligible | Best value" : "Eligible", GREEN, 116));
+            panel.add(Box.createVerticalStrut(4));
+            panel.add(itemRow(upgrade.currentId, upgrade.current, "Equipped", MUTED, sprites));
+            panel.add(Box.createVerticalStrut(3));
+            panel.add(itemRow(upgrade.itemId, upgrade.name, "Recommended", GOLD, sprites));
+            panel.add(Box.createVerticalStrut(4));
+            for (GearSmithAnalysis.Delta delta : upgrade.deltas)
+            {
+                if (Math.abs(delta.change) > 0.000001)
+                {
+                    String number = String.format(Locale.US, "%+.1f", delta.change).replaceFirst("\\.0$", "");
+                    panel.add(wrap(number + " " + delta.label,
+                            delta.change > 0 ? GREEN : RED, 116));
+                }
+            }
+            panel.add(Box.createVerticalStrut(4));
+            String cost = upgrade.ownedSource != null ? "Owned • 0 GP" :
+                    gp(upgrade.cost) + (upgrade.quantity > 1 ? " / " + upgrade.quantity + " arrows" : "");
+            panel.add(wrap(cost, upgrade.cost == 0 ? GREEN : GOLD, 116));
+            collapse(panel, "Details", "slot:" + upgrade.slot.name(),
+                    wrap(upgrade.details.trim(), Color.WHITE, 116));
+            addCard(panel);
+        }
+
+        if (!analysis.goals.isEmpty())
+        {
+            upgradesList.add(heading("Activity goals"));
+            upgradesList.add(wrap("Not included in this budget plan.", MUTED, 120));
+            upgradesList.add(Box.createVerticalStrut(5));
+            for (GearSmithAnalysis.Goal goal : analysis.goals)
+            {
+                JPanel panel = card();
+                panel.add(heading(slotName(goal.slot.name())));
+                panel.add(itemRow(goal.itemId, goal.name, "Ownership unverified", GOLD, sprites));
+                if (goal.requirementsMissing)
+                {
+                    panel.add(wrap("Requirements unmet or unverified", RED, 116));
+                }
+                collapse(panel, "Unlock details", "goal:" + goal.slot.name(),
+                        wrap(goal.details, Color.WHITE, 116));
+                addCard(panel);
+            }
+        }
+        JPanel other = card();
+        collapse(other, "Other equipment slots", "other", wrap(
+                analysis.otherSlots.isEmpty() ? "All covered slots have recommendations." :
+                        analysis.otherSlots, MUTED, 116));
+        addCard(other);
+        upgradesList.revalidate();
+        upgradesList.repaint();
+        SwingUtilities.invokeLater(() ->
+        {
+            if (lastPlanText == analysis.text)
+            {
+                upgradeScroll.getVerticalScrollBar().setValue(scroll);
+            }
+        });
+    }
+
+    private void setTextTabs(String equipment, String player)
+    {
+        if (!equipmentArea.getText().equals(equipment))
+        {
+            equipmentArea.setText(equipment);
+            equipmentArea.setCaretPosition(0);
+        }
+        if (!playerArea.getText().equals(player))
+        {
+            playerArea.setText(player);
+            playerArea.setCaretPosition(0);
+        }
+    }
+
+    private static String gp(long value)
+    {
+        return String.format(Locale.US, "%,d GP", value);
+    }
+
+    private static String slotName(String name)
+    {
+        return name.substring(0, 1) + name.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    private static String escape(String text)
+    {
+        return text.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\n", "<br>");
+    }
+
+    private static JLabel wrap(String text, Color color, int width)
+    {
+        JLabel label = new JLabel("<html><div style='width:" + width + "px'>" +
+                escape(text) + "</div></html>");
+        label.setForeground(color);
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private static JLabel heading(String text)
+    {
+        JLabel label = new JLabel(text);
+        label.setForeground(GOLD);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, 13f));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private static JLabel metric(String name, String value, Color color)
+    {
+        return wrap(name + ": " + value, color, 116);
+    }
+
+    private static JPanel card()
+    {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBackground(CARD);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(LINE), BorderFactory.createEmptyBorder(7, 7, 7, 7)));
+        panel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return panel;
+    }
+
+    private static JPanel messageCard(String title, String message)
+    {
+        JPanel panel = card();
+        panel.add(wrap(title, GOLD, 116));
+        panel.add(wrap(message, MUTED, 116));
+        return panel;
+    }
+
+    private void addCard(JPanel panel)
+    {
+        upgradesList.add(panel);
+        upgradesList.add(Box.createVerticalStrut(7));
+    }
+
+    private static JPanel itemRow(int id, String name, String caption, Color color,
+                                  Map<Integer, AsyncBufferedImage> sprites)
+    {
+        JPanel row = new JPanel(new BorderLayout(5, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel icon = new JLabel();
+        icon.setPreferredSize(new Dimension(36, 32));
+        icon.setToolTipText(name);
+        AsyncBufferedImage sprite = sprites.get(id);
+        if (sprite != null)
+        {
+            icon.setIcon(new ImageIcon(sprite));
+            sprite.onLoaded(() -> SwingUtilities.invokeLater(icon::repaint));
+        }
+        JPanel text = new JPanel();
+        text.setOpaque(false);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        text.add(wrap(caption, MUTED, 86));
+        text.add(wrap(name, color, 86));
+        row.add(icon, BorderLayout.WEST);
+        row.add(text, BorderLayout.CENTER);
+        return row;
+    }
+
+    private void collapse(JPanel panel, String label, String key, JLabel content)
+    {
+        JToggleButton toggle = new JToggleButton();
+        toggle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        toggle.setSelected(expanded.contains(key));
+        toggle.setText((toggle.isSelected() ? "− " : "+ ") + label);
+        toggle.setFocusPainted(false);
+        content.setVisible(toggle.isSelected());
+        toggle.addActionListener(event ->
+        {
+            if (toggle.isSelected())
+            {
+                expanded.add(key);
+            }
+            else
+            {
+                expanded.remove(key);
+            }
+            toggle.setText((toggle.isSelected() ? "− " : "+ ") + label);
+            content.setVisible(toggle.isSelected());
+            upgradesList.revalidate();
+            upgradesList.repaint();
+        });
+        panel.add(Box.createVerticalStrut(5));
+        panel.add(toggle);
+        panel.add(content);
+    }
+
+    private static final class CardList extends JPanel implements Scrollable
+    {
+        CardList()
+        {
+            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+            setBorder(BorderFactory.createEmptyBorder(3, 1, 3, 3));
+            setOpaque(false);
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return new Dimension(190, 430); }
+        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 16; }
+        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) { return Math.max(16, visible.height - 16); }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }

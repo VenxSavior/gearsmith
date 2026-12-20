@@ -62,6 +62,12 @@ public class GearSmithUpgradeEngine
     public String recommendEquipment(ItemContainer equipment, long budget,
                                      GearSmithCombatStyle style)
     {
+        return analyzeEquipment(equipment, budget, style).text;
+    }
+
+    GearSmithAnalysis analyzeEquipment(ItemContainer equipment, long budget,
+                                       GearSmithCombatStyle style)
+    {
         StringBuilder result = new StringBuilder();
         result.append("BEST AVAILABLE UPGRADES\n\n");
         result.append("Player: ").append(profile.getUsername()).append("\n");
@@ -70,6 +76,7 @@ public class GearSmithUpgradeEngine
                 budget == Long.MAX_VALUE ? "Unlimited" : gp(budget))
                 .append("\n\n");
 
+        int notesStart = result.length();
         result.append(ownership.summary()).append("\n\n");
 
         if (profile.getAccountType().toUpperCase(Locale.ROOT).contains("IRON"))
@@ -132,6 +139,10 @@ public class GearSmithUpgradeEngine
             }
             result.append("\n");
         }
+
+        String notes = result.substring(notesStart).trim();
+        List<GearSmithAnalysis.Card> cards = new ArrayList<>();
+        List<GearSmithAnalysis.Goal> activityCards = new ArrayList<>();
 
         Map<EquipmentInventorySlot, List<Upgrade>> paths =
                 new EnumMap<>(EquipmentInventorySlot.class);
@@ -242,7 +253,28 @@ public class GearSmithUpgradeEngine
                 result.append(" - BEST VALUE");
             }
             result.append("\n");
-            appendUpgrade(result, upgrade, style);
+            StringBuilder details = new StringBuilder();
+            appendUpgrade(details, upgrade, style);
+            result.append(details);
+            Item worn = equipment.getItem(upgrade.entry.slot.getSlotIdx());
+            List<GearSmithAnalysis.Delta> deltas = new ArrayList<>();
+            deltas.add(new GearSmithAnalysis.Delta(style.attackLabel(),
+                    style.attack(upgrade.bonuses) - style.attack(upgrade.current)));
+            deltas.add(new GearSmithAnalysis.Delta(style.powerLabel(),
+                    style.power(upgrade.bonuses) - style.power(upgrade.current)));
+            deltas.add(new GearSmithAnalysis.Delta("Stab defence", upgrade.bonuses.getDstab() - upgrade.current.getDstab()));
+            deltas.add(new GearSmithAnalysis.Delta("Slash defence", upgrade.bonuses.getDslash() - upgrade.current.getDslash()));
+            deltas.add(new GearSmithAnalysis.Delta("Crush defence", upgrade.bonuses.getDcrush() - upgrade.current.getDcrush()));
+            if (!style.isMelee())
+            {
+                deltas.add(new GearSmithAnalysis.Delta(
+                        style == GearSmithCombatStyle.MAGIC ? "Magic defence" : "Ranged defence",
+                        style.styleDefence(upgrade.bonuses) - style.styleDefence(upgrade.current)));
+            }
+            cards.add(new GearSmithAnalysis.Card(upgrade.entry.slot,
+                    worn == null ? -1 : worn.getId(), upgrade.entry.itemId,
+                    upgrade.currentName, upgrade.itemName, upgrade.price,
+                    upgrade.quantity, upgrade.ownedSource, first, deltas, details.toString()));
             result.append("\n--------------------\n\n");
             first = false;
         }
@@ -267,6 +299,7 @@ public class GearSmithUpgradeEngine
                     result.append("ACTIVITY GOALS (not immediate upgrades)\n\n");
                     goalHeading = true;
                 }
+                int goalStart = result.length();
                 result.append(goal.entry.slot.name()).append(": ").append(goal.itemName)
                         .append("\nOwnership unverified. ").append(goal.activity.route).append("\n");
                 if (!goal.missing.isEmpty())
@@ -274,10 +307,13 @@ public class GearSmithUpgradeEngine
                     result.append("Requires: ").append(String.join(", ", goal.missing)).append("\n");
                 }
                 result.append("Acquisition cost/time not included.\n\n");
+                activityCards.add(new GearSmithAnalysis.Goal(goal.entry.slot, goal.entry.itemId,
+                        goal.itemName, !goal.missing.isEmpty(), result.substring(goalStart).trim()));
             }
         }
 
         result.append("OTHER EQUIPMENT SLOTS\n");
+        int otherStart = result.length();
         EquipmentInventorySlot[] slots = {
                 EquipmentInventorySlot.HEAD,
                 EquipmentInventorySlot.CAPE,
@@ -346,12 +382,17 @@ public class GearSmithUpgradeEngine
             result.append("\n");
         }
 
+        String otherSlots = result.substring(otherStart).trim();
+        int explanationStart = result.length();
         result.append("\nOne overall budget covers the recommended gear and 100-arrow batches. ")
                 .append("The plan maximizes the sum of tracked improvement scores ")
                 .append("among eligible catalog items; equal scores favour lower total cost. ")
                 .append("Best value compares selected upgrades by GP per improvement point. ")
                 .append("No sale proceeds, DPS, repair costs or full set effects included.");
-        return result.toString();
+        return new GearSmithAnalysis(profile.getUsername(), style.toString(), budget,
+                plan.cost, (double) plan.score / GearSmithBudgetOptimizer.SCORE_SCALE,
+                notes, cards, activityCards, otherSlots,
+                result.substring(explanationStart).trim(), result.toString());
     }
 
     private Upgrade evaluate(GearSmithEquipmentCatalog.Entry entry,
