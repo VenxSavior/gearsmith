@@ -66,7 +66,7 @@ public class GearSmithUpgradeEngine
         result.append("BEST AVAILABLE UPGRADES\n\n");
         result.append("Player: ").append(profile.getUsername()).append("\n");
         result.append("Style: ").append(style).append("\n");
-        result.append("Budget per upgrade: ").append(
+        result.append("Total upgrade budget: ").append(
                 budget == Long.MAX_VALUE ? "Unlimited" : gp(budget))
                 .append("\n\n");
 
@@ -160,6 +160,8 @@ public class GearSmithUpgradeEngine
                 // From an empty slot prefer the shortbow path; don't compare
                 // slower longbows to shortbows without DPS modelling.
                 if (!knownAmmo || (!hasWeapon && !"SHORTBOW".equals(entry.weaponFamily)) ||
+                        (bowSupported && GearSmithAmmoCompatibility.maxArrowTier(entry.itemId) <
+                                GearSmithAmmoCompatibility.maxArrowTier(weapon.getId())) ||
                         (hasAmmo && (!GearSmithAmmoCompatibility.canFire(entry.itemId, ammo.getId()) ||
                          (GearSmithAmmoCompatibility.arrowTier(ammo.getId()) >= 6 && !profile.isMembersWorld()))))
                 {
@@ -189,18 +191,41 @@ public class GearSmithUpgradeEngine
             }
         }
 
-        // Compare every improving item, not just the next progression tier.
-        // Keep one affordable and eligible winner per slot.
+        // Retain all eligible alternatives so a cheaper per-slot choice
+        // can enable greater aggregate improvements elsewhere.
+        List<List<GearSmithBudgetOptimizer.Option<Upgrade>>> groups = new ArrayList<>();
+        for (List<Upgrade> path : paths.values())
+        {
+            List<GearSmithBudgetOptimizer.Option<Upgrade>> group = new ArrayList<>();
+            path.stream().filter(u -> u.category() == AFFORDABLE)
+                    .sorted(BEST_ORDER)
+                    .forEach(u ->
+                    {
+                        long units = GearSmithBudgetOptimizer.scoreUnits(u.gain);
+                        if (units > 0)
+                        {
+                            group.add(new GearSmithBudgetOptimizer.Option<>(u, u.price, units));
+                        }
+                    });
+            groups.add(group);
+        }
+        GearSmithBudgetOptimizer.Plan<Upgrade> plan =
+                GearSmithBudgetOptimizer.optimize(groups, budget);
         Map<EquipmentInventorySlot, Upgrade> winners =
                 new EnumMap<>(EquipmentInventorySlot.class);
-        for (Map.Entry<EquipmentInventorySlot, List<Upgrade>> path : paths.entrySet())
+        for (Upgrade upgrade : plan.items)
         {
-            path.getValue().stream()
-                    .filter(u -> u.category() == AFFORDABLE)
-                    .min(BEST_ORDER)
-                    .ifPresent(u -> winners.put(path.getKey(), u));
+            winners.put(upgrade.entry.slot, upgrade);
         }
-        List<Upgrade> bestAvailable = new ArrayList<>(winners.values());
+        result.append("PLAN SUMMARY\n")
+                .append("Recommended slots: ").append(plan.items.size()).append("\n")
+                .append("Estimated additional spend: ").append(gp(plan.cost)).append("\n")
+                .append("Remaining budget: ")
+                .append(budget == Long.MAX_VALUE ? "Unlimited" : gp(budget - plan.cost))
+                .append("\n")
+                .append(String.format(Locale.US, "Total improvement score: %,.1f\n\n",
+                        (double) plan.score / GearSmithBudgetOptimizer.SCORE_SCALE));
+        List<Upgrade> bestAvailable = new ArrayList<>(plan.items);
         bestAvailable.sort(VALUE_ORDER);
 
         if (bestAvailable.isEmpty())
@@ -301,7 +326,18 @@ public class GearSmithUpgradeEngine
             }
             else if (paths.containsKey(slot))
             {
-                appendUnavailable(result, paths.get(slot));
+                List<Upgrade> available = paths.get(slot);
+                long cheapest = available.stream().filter(u -> u.category() == AFFORDABLE)
+                        .mapToLong(u -> u.price).min().orElse(-1L);
+                if (cheapest >= 0)
+                {
+                    result.append("Not selected by shared budget allocation (from ")
+                            .append(gp(cheapest)).append(")");
+                }
+                else
+                {
+                    appendUnavailable(result, available);
+                }
             }
             else
             {
@@ -310,11 +346,11 @@ public class GearSmithUpgradeEngine
             result.append("\n");
         }
 
-        result.append("\nBudget is checked per item (per arrow batch for ammo), not for the total loadout. ")
-                .append("Best available = highest tracked stat improvement ")
-                .append("among eligible, affordable catalog items. Equal gains favour lower cost. ")
-                .append("Best value compares the selected upgrades by GP per improvement point. ")
-                .append("Not a DPS or complete loadout calculation.");
+        result.append("\nOne overall budget covers the recommended gear and 100-arrow batches. ")
+                .append("The plan maximizes the sum of tracked improvement scores ")
+                .append("among eligible catalog items; equal scores favour lower total cost. ")
+                .append("Best value compares selected upgrades by GP per improvement point. ")
+                .append("No sale proceeds, DPS, repair costs or full set effects included.");
         return result.toString();
     }
 
@@ -687,7 +723,7 @@ public class GearSmithUpgradeEngine
             }
             else
             {
-                result.append("Budget: Within budget\n");
+                result.append("Budget: Included in shared plan\n");
             }
         }
 

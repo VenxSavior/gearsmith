@@ -1,0 +1,140 @@
+package com.gearsmith;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Multiple-choice knapsack: one option or no change in each group.
+ * Costs are exact long GP amounts. Scores use fixed-point units.
+ * Keep only non-dominated (cost, score) states after each group.
+ */
+final class GearSmithBudgetOptimizer
+{
+    static final long SCORE_SCALE = 1200L;
+
+    static final class Option<T>
+    {
+        final T item;
+        final long cost;
+        final long score;
+
+        Option(T item, long cost, long score)
+        {
+            if (cost < 0 || score <= 0 || item == null)
+            {
+                throw new IllegalArgumentException("Invalid upgrade option");
+            }
+            this.item = item;
+            this.cost = cost;
+            this.score = score;
+        }
+    }
+
+    static final class Plan<T>
+    {
+        final long cost;
+        final long score;
+        final List<T> items;
+
+        Plan(long cost, long score, List<T> items)
+        {
+            this.cost = cost;
+            this.score = score;
+            this.items = List.copyOf(items);
+        }
+    }
+
+    private static final class State<T>
+    {
+        final long cost;
+        final long score;
+        final State<T> previous;
+        final T selected;
+
+        State(long cost, long score, State<T> previous, T selected)
+        {
+            this.cost = cost;
+            this.score = score;
+            this.previous = previous;
+            this.selected = selected;
+        }
+    }
+
+    private GearSmithBudgetOptimizer() {}
+
+    static long scoreUnits(double gain)
+    {
+        if (!Double.isFinite(gain) || gain <= 0)
+        {
+            return 0;
+        }
+        return Math.round(gain * SCORE_SCALE);
+    }
+
+    static <T> Plan<T> optimize(List<List<Option<T>>> groups, long budget)
+    {
+        if (budget < 0)
+        {
+            throw new IllegalArgumentException("Budget must be non-negative");
+        }
+
+        TreeMap<Long, State<T>> frontier = new TreeMap<>();
+        frontier.put(0L, new State<>(0L, 0L, null, null));
+
+        for (List<Option<T>> group : groups)
+        {
+            // Each state initially represents keeping the current item.
+            TreeMap<Long, State<T>> next = new TreeMap<>(frontier);
+            for (State<T> state : frontier.values())
+            {
+                // Do not use 'next' here: that would pick multiple options
+                // from this same slot.
+                for (Option<T> option : group)
+                {
+                    if (option.cost > budget - state.cost)
+                    {
+                        continue;
+                    }
+                    long cost = state.cost + option.cost;
+                    long score = Math.addExact(state.score, option.score);
+                    State<T> incumbent = next.get(cost);
+                    // Deterministic input ordering resolves exact ties.
+                    if (incumbent == null || score > incumbent.score)
+                    {
+                        next.put(cost, new State<>(cost, score, state, option.item));
+                    }
+                }
+            }
+
+            // A cheaper or equal cost state with at least the same score
+            // can always replace a dominated one in future slots.
+            frontier = new TreeMap<>();
+            long bestScore = -1;
+            for (Map.Entry<Long, State<T>> entry : next.entrySet())
+            {
+                if (entry.getValue().score > bestScore)
+                {
+                    bestScore = entry.getValue().score;
+                    frontier.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+
+        // Frontier costs and scores are strictly increasing. The last
+        // state has maximal score, at the lowest cost attaining it.
+        State<T> best = frontier.lastEntry().getValue();
+        List<T> items = new ArrayList<>();
+        for (State<T> step = best; step != null; step = step.previous)
+        {
+            if (step.selected != null)
+            {
+                items.add(step.selected);
+            }
+        }
+        Collections.reverse(items);
+        return new Plan<>(best.cost, best.score, items);
+    }
+}

@@ -53,7 +53,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.7.0-alpha.5");
+        JLabel version = new JLabel("v0.8.0-alpha.1");
         version.setForeground(Color.GRAY);
 
         JLabel styleLabel = new JLabel("Combat style");
@@ -64,7 +64,7 @@ public class GearSmithPanel extends PluginPanel
                 Integer.MAX_VALUE, styleSelect.getPreferredSize().height));
 
         // Budget controls
-        JLabel budgetLabel = new JLabel("Budget (GP)");
+        JLabel budgetLabel = new JLabel("Total budget (GP)");
 
         JTextField budgetField = new JTextField();
 
@@ -100,7 +100,7 @@ public class GearSmithPanel extends PluginPanel
                 }
 
                 budgetStatus.setForeground(Color.GRAY);
-                budgetStatus.setText("Budget applied");
+                budgetStatus.setText("Total budget applied");
 
                 refreshAction.accept(budget,
                         (GearSmithCombatStyle) styleSelect.getSelectedItem());
