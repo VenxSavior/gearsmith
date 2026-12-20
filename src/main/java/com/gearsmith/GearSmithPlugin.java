@@ -66,19 +66,22 @@ public class GearSmithPlugin extends Plugin
         private volatile GearSmithPanel panel;
         private boolean refreshPending;
         private boolean lastBankOpen;
+        private boolean waitingForEquipment = true;
 
         private volatile AnalysisOptions options =
-                        new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH);
+                        new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH, true);
 
         private static final class AnalysisOptions
         {
                 final long budget;
                 final GearSmithCombatStyle style;
+                final boolean preserveSets;
 
-                AnalysisOptions(long budget, GearSmithCombatStyle style)
+                AnalysisOptions(long budget, GearSmithCombatStyle style, boolean preserveSets)
                 {
                         this.budget = budget;
                         this.style = style;
+                        this.preserveSets = preserveSets;
                 }
         }
 
@@ -86,11 +89,11 @@ public class GearSmithPlugin extends Plugin
         @Override
         protected void startUp()
         {
-                options = new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH);
+                options = new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH, true);
 
-                panel = new GearSmithPanel((value, style) ->
+                panel = new GearSmithPanel((value, style, preserveSets) ->
                 {
-                        options = new AnalysisOptions(value, style);
+                        options = new AnalysisOptions(value, style, preserveSets);
 
                         clientThread.invokeLater(
                                         this::refreshEquipment
@@ -159,10 +162,15 @@ public class GearSmithPlugin extends Plugin
                 {
                         refreshPending = false;
                         lastBankOpen = false;
+                        waitingForEquipment = true;
                         return;
                 }
                 boolean open = bankOpen();
-                if (refreshPending || open != lastBankOpen)
+                // If login fired before WORN was available, retry once data
+                // appears, even when no equipment-container event was observed.
+                boolean equipmentReady = waitingForEquipment &&
+                        client.getItemContainer(InventoryID.WORN) != null;
+                if (refreshPending || open != lastBankOpen || equipmentReady)
                 {
                         refreshPending = false;
                         lastBankOpen = open;
@@ -182,6 +190,7 @@ public class GearSmithPlugin extends Plugin
 
                 if (client.getGameState() != GameState.LOGGED_IN)
                 {
+                        waitingForEquipment = true;
                         updatePanel(
                                         target,
                                         "Waiting for player login..."
@@ -195,6 +204,7 @@ public class GearSmithPlugin extends Plugin
 
                 if (equipment == null)
                 {
+                        waitingForEquipment = true;
                         updatePanel(
                                         target,
                                         "Waiting for equipment data..."
@@ -203,6 +213,7 @@ public class GearSmithPlugin extends Plugin
                         return;
                 }
 
+                waitingForEquipment = false;
                 StringBuilder result = new StringBuilder();
 
                 long totalValue = 0;
@@ -373,7 +384,8 @@ public class GearSmithPlugin extends Plugin
                                 upgradeEngine.analyzeEquipment(
                                                 equipment,
                                                 selected.budget,
-                                                selected.style
+                                                selected.style,
+                                                selected.preserveSets
                                 );
 
                 // Request item sprites on the client thread. Swing mutations

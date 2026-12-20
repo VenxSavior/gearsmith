@@ -68,6 +68,14 @@ public class GearSmithUpgradeEngine
     GearSmithAnalysis analyzeEquipment(ItemContainer equipment, long budget,
                                        GearSmithCombatStyle style)
     {
+        return analyzeEquipment(equipment, budget, style, true);
+    }
+
+    GearSmithAnalysis analyzeEquipment(ItemContainer equipment, long budget,
+                                       GearSmithCombatStyle style, boolean preserveSets)
+    {
+        GearSmithSetProtection sets = GearSmithSetProtection.detect(equipment, itemManager);
+        String setSummary = sets.summary(preserveSets);
         StringBuilder result = new StringBuilder();
         result.append("BEST AVAILABLE UPGRADES\n\n");
         result.append("Player: ").append(profile.getUsername()).append("\n");
@@ -78,6 +86,10 @@ public class GearSmithUpgradeEngine
 
         int notesStart = result.length();
         result.append(ownership.summary()).append("\n\n");
+        if (!setSummary.isEmpty())
+        {
+            result.append(setSummary).append("\n\n");
+        }
 
         if (profile.getAccountType().toUpperCase(Locale.ROOT).contains("IRON"))
         {
@@ -92,50 +104,104 @@ public class GearSmithUpgradeEngine
                 ? findEntry(weapon.getId()) : null;
         boolean matchingWeapon = !hasWeapon ||
                 (wornWeapon != null && wornWeapon.supports(style));
-        boolean shieldSafe = style != GearSmithCombatStyle.RANGED &&
-                (!hasWeapon || (wornWeapon != null &&
-                        GearSmithAmmoCompatibility.maxArrowTier(weapon.getId()) == 0));
+        Item ammo = equipment.getItem(EquipmentInventorySlot.AMMO.getSlotIdx());
+        Item shield = equipment.getItem(EquipmentInventorySlot.SHIELD.getSlotIdx());
+        boolean hasAmmo = ammo != null && ammo.getId() > 0;
+        boolean hasShield = shield != null && shield.getId() > 0;
+        int weaponId = hasWeapon ? weapon.getId() : -1;
+        int ammoId = hasAmmo ? ammo.getId() : -1;
+        GearSmithChargedWeapons charged = new GearSmithChargedWeapons(itemManager, profile, ownership);
+        boolean selfAmmo = charged.kind(weaponId) != GearSmithChargedWeapons.Kind.NONE;
+        GearSmithMagicReadiness magic = new GearSmithMagicReadiness(itemManager, profile, ownership);
+        GearSmithMagicReadiness.Kind magicKind = magic.kind(weaponId);
+        boolean specialMagic = magicKind != null && style == GearSmithCombatStyle.MAGIC;
+        String weaponReadiness = style == GearSmithCombatStyle.RANGED
+                ? charged.readiness(weaponId)
+                : style == GearSmithCombatStyle.MAGIC ? magic.readiness(weaponId) : "";
+        boolean crossbow = GearSmithAmmoCompatibility.isCrossbow(weaponId);
+        boolean knownAmmo = !hasAmmo || GearSmithAmmoCompatibility.knownAmmo(ammoId);
+        boolean rangedWeapon = hasWeapon && wornWeapon != null &&
+                GearSmithAmmoCompatibility.maxAmmoTier(weaponId) > 0;
+        boolean usableRangedWeapon = rangedWeapon &&
+                profile.getLevel(wornWeapon.requiredSkill) >= wornWeapon.requiredLevel &&
+                (!wornWeapon.members || profile.isMembersWorld());
+        boolean preserveAmmo = hasAmmo && GearSmithAmmoCompatibility.preserveAmmo(ammoId);
+        boolean ammoSafe = style == GearSmithCombatStyle.RANGED && usableRangedWeapon &&
+                knownAmmo && !preserveAmmo;
+        boolean ammoUsable = hasAmmo && usableRangedWeapon && knownAmmo &&
+                GearSmithAmmoCompatibility.canFire(weaponId, ammoId) &&
+                GearSmithAmmoCompatibility.canEquipAmmo(ammoId, profile);
+        // Do not suggest an offhand for a two-handed bow or unknown weapon.
+        // With no ranged weapon equipped, defer shield recommendations until
+        // an eligible crossbow is actually equipped.
+        boolean shieldSafe = style == GearSmithCombatStyle.RANGED
+                ? crossbow && usableRangedWeapon
+                : specialMagic ? magic.offhandSafe(weaponId)
+                : (!hasWeapon || (!selfAmmo && magicKind == null && wornWeapon != null &&
+                        GearSmithAmmoCompatibility.maxArrowTier(weaponId) == 0));
+        String emptyFamily = hasAmmo && ammoId == 8882 ? "BONE_CROSSBOW" :
+                (hasAmmo && GearSmithAmmoCompatibility.boltTier(ammoId) > 0 || hasShield)
+                        ? "CROSSBOW" : "SHORTBOW";
+        String rangedName = crossbow || (!hasWeapon && !"SHORTBOW".equals(emptyFamily))
+                ? "crossbow" : "bow";
 
-        if (!matchingWeapon)
+        if (!matchingWeapon && !(selfAmmo && style == GearSmithCombatStyle.RANGED) && !specialMagic)
         {
             result.append("Weapon is not in the selected style's supported path. ")
                     .append("Equip a supported weapon or empty the slot to analyze it.\n\n");
         }
-        Item ammo = equipment.getItem(EquipmentInventorySlot.AMMO.getSlotIdx());
-        boolean hasAmmo = ammo != null && ammo.getId() > 0;
-        boolean knownAmmo = !hasAmmo || GearSmithAmmoCompatibility.arrowTier(ammo.getId()) > 0;
-        boolean bowSupported = hasWeapon && wornWeapon != null &&
-                GearSmithAmmoCompatibility.maxArrowTier(weapon.getId()) > 0;
-        boolean usableBow = bowSupported &&
-                profile.getLevel(wornWeapon.requiredSkill) >= wornWeapon.requiredLevel &&
-                (!wornWeapon.members || profile.isMembersWorld());
-        boolean ammoSafe = style == GearSmithCombatStyle.RANGED && usableBow && knownAmmo;
-        boolean ammoUsable = hasAmmo && ammoSafe &&
-                GearSmithAmmoCompatibility.canFire(weapon.getId(), ammo.getId()) &&
-                (GearSmithAmmoCompatibility.arrowTier(ammo.getId()) < 6 || profile.isMembersWorld());
 
-        if (style == GearSmithCombatStyle.RANGED)
+        if (specialMagic)
+        {
+            result.append("Specialist magic weapon: see Weapon readiness for charge and spell costs. ")
+                  .append("Weapon swaps are not scored.\n\n");
+        }
+
+        if (style == GearSmithCombatStyle.RANGED && selfAmmo)
+        {
+            result.append("Self-ammunition weapon: see Weapon readiness. External ammo and shield upgrades skipped.\n\n");
+        }
+        else if (style == GearSmithCombatStyle.RANGED)
         {
             result.append("Ammo budget: ")
                     .append(GearSmithAmmoCompatibility.PURCHASE_QUANTITY)
-                    .append(" arrows per purchase. Recommendations use the currently equipped bow.\n");
+                    .append(" ").append(rangedName.equals("crossbow") ? "bolts" : "arrows")
+                    .append(" per purchase. Recommendations use the currently equipped ")
+                    .append(rangedName).append(".\n");
             if (!hasWeapon)
             {
-                result.append("Equip a supported bow first to analyze ammunition.\n");
+                result.append("Equip a supported ").append(rangedName)
+                        .append(" first to analyze ammunition.\n");
             }
-            else if (!usableBow)
+            else if (!usableRangedWeapon)
             {
-                result.append("Ammunition requires an eligible supported shortbow or longbow.\n");
+                result.append("Ammunition requires an eligible supported bow or crossbow.\n");
             }
             if (!knownAmmo)
             {
-                result.append("Equipped ammunition is not in the supported arrow catalog. ")
-                        .append("Bow and ammo upgrades are skipped.\n");
+                result.append("Equipped ammunition is not in the supported ammo catalog. ")
+                        .append(crossbow ? "Crossbow" : "Bow").append(" and ammo upgrades are skipped.\n");
+            }
+            else if (preserveAmmo)
+            {
+                result.append(ammoUsable
+                        ? "Keep equipped special-effect bolts: effects are not scored. "
+                        : "Special-effect bolts are not usable with the current weapon or account. ")
+                        .append("Weapon changes must preserve their compatibility; no ammo substitution is priced.\n");
             }
             else if (hasAmmo && ammoSafe && !ammoUsable)
             {
-                result.append("Equipped arrows cannot be used with this bow or world. ")
-                        .append("Ammo comparison treats them as unusable.\n");
+                result.append("Equipped ").append(GearSmithAmmoCompatibility.ammoNoun(ammoId))
+                        .append("s cannot be used with this ").append(rangedName)
+                        .append(" or account. Ammo comparison treats them as unusable.\n");
+            }
+            if (weaponId == 8880)
+            {
+                result.append("Bone crossbow uses a separate speed family. Equip a standard crossbow to analyze that progression.\n");
+            }
+            if (hasShield && !hasWeapon && hasAmmo && GearSmithAmmoCompatibility.arrowTier(ammoId) > 0)
+            {
+                result.append("Remove the shield or arrows to choose a compatible weapon.\n");
             }
             result.append("\n");
         }
@@ -151,7 +217,7 @@ public class GearSmithUpgradeEngine
 
         for (GearSmithEquipmentCatalog.Entry entry : GearSmithEquipmentCatalog.ITEMS)
         {
-            if (!entry.supports(style))
+            if ((preserveSets && sets.protects(entry.slot)) || !entry.supports(style))
             {
                 continue;
             }
@@ -159,7 +225,7 @@ public class GearSmithUpgradeEngine
             // same-style cross-family upgrades; evaluate() still requires an
             // equal attack speed for occupied slots.
             if (entry.slot == EquipmentInventorySlot.WEAPON &&
-                    (!matchingWeapon || (hasWeapon &&
+                    (!matchingWeapon || specialMagic || (hasWeapon &&
                             !style.isMelee() &&
                             !entry.weaponFamily.equals(wornWeapon.weaponFamily))))
             {
@@ -168,19 +234,21 @@ public class GearSmithUpgradeEngine
             if (style == GearSmithCombatStyle.RANGED &&
                     entry.slot == EquipmentInventorySlot.WEAPON)
             {
-                // From an empty slot prefer the shortbow path; don't compare
-                // slower longbows to shortbows without DPS modelling.
-                if (!knownAmmo || (!hasWeapon && !"SHORTBOW".equals(entry.weaponFamily)) ||
-                        (bowSupported && GearSmithAmmoCompatibility.maxArrowTier(entry.itemId) <
-                                GearSmithAmmoCompatibility.maxArrowTier(weapon.getId())) ||
-                        (hasAmmo && (!GearSmithAmmoCompatibility.canFire(entry.itemId, ammo.getId()) ||
-                         (GearSmithAmmoCompatibility.arrowTier(ammo.getId()) >= 6 && !profile.isMembersWorld()))))
+                // Preserve family, speed (checked in evaluate), and every
+                // available ammo tier of the current weapon. This guarantees
+                // the shared budget plan's ammo and weapon still work together.
+                if (!knownAmmo || (!hasWeapon && !emptyFamily.equals(entry.weaponFamily)) ||
+                        (hasShield && !GearSmithAmmoCompatibility.isCrossbow(entry.itemId)) ||
+                        (rangedWeapon && GearSmithAmmoCompatibility.maxAmmoTier(entry.itemId) <
+                                GearSmithAmmoCompatibility.maxAmmoTier(weaponId)) ||
+                        (hasAmmo && (!GearSmithAmmoCompatibility.canFire(entry.itemId, ammoId) ||
+                                !GearSmithAmmoCompatibility.canEquipAmmo(ammoId, profile))))
                 {
                     continue;
                 }
             }
             if (entry.slot == EquipmentInventorySlot.AMMO &&
-                    (!ammoSafe || !GearSmithAmmoCompatibility.canFire(weapon.getId(), entry.itemId)))
+                    (!ammoSafe || !GearSmithAmmoCompatibility.canFire(weaponId, entry.itemId)))
             {
                 continue;
             }
@@ -291,6 +359,8 @@ public class GearSmithUpgradeEngine
                         .filter(u -> winner == null || u.gain > winner.gain)
                         .min(Comparator.comparing((Upgrade u) -> !u.missing.isEmpty())
                                 .thenComparingInt(u -> u.activity.order)
+                                .thenComparingInt(u -> GearSmithActivityRewards.isGuildDefender(u.entry.itemId)
+                                        ? u.missing.size() : 0)
                                 .thenComparing(BEST_ORDER))
                         .orElse(null);
                 if (goal == null) continue;
@@ -341,20 +411,31 @@ public class GearSmithUpgradeEngine
                     .anyMatch(entry -> entry.slot == slot && entry.supports(style));
 
             result.append(slot.name()).append(": ");
-            if (!catalogued)
+            if (preserveSets && sets.protects(slot))
+            {
+                result.append("Protected: ").append(sets.reason(slot));
+            }
+            else if (!catalogued)
             {
                 result.append("Not in selected style catalog");
             }
             else if (slot == EquipmentInventorySlot.AMMO && !ammoSafe)
             {
-                result.append(!knownAmmo ? "Equipped ammo not supported" :
-                        "Equip an eligible supported bow");
+                result.append(selfAmmo ? "Weapon uses internal ammunition or charges" :
+                        !knownAmmo ? "Equipped ammo not supported" :
+                        preserveAmmo ? "Special-effect bolts retained" :
+                                "Equip an eligible supported " + rangedName);
             }
             else if ((slot == EquipmentInventorySlot.WEAPON &&
                     (!matchingWeapon || (style == GearSmithCombatStyle.RANGED && !knownAmmo))) ||
                     (slot == EquipmentInventorySlot.SHIELD && !shieldSafe))
             {
-                result.append("Weapon compatibility not supported");
+                result.append(specialMagic ? (slot == EquipmentInventorySlot.WEAPON ? "See weapon readiness" :
+                        magicKind.twoHanded ? "Two-handed weapon" : "Weapon requirements not met") :
+                        selfAmmo ? (slot == EquipmentInventorySlot.WEAPON ? "See weapon readiness" : "Two-handed weapon") :
+                        slot == EquipmentInventorySlot.SHIELD && style == GearSmithCombatStyle.RANGED
+                        ? "Equip an eligible supported one-handed crossbow"
+                        : "Weapon compatibility not supported");
             }
             else if (!paths.containsKey(slot) && goals.containsKey(slot) && profile.isMembersWorld())
             {
@@ -384,15 +465,17 @@ public class GearSmithUpgradeEngine
 
         String otherSlots = result.substring(otherStart).trim();
         int explanationStart = result.length();
-        result.append("\nOne overall budget covers the recommended gear and 100-arrow batches. ")
+        result.append("\nOne overall budget covers the recommended gear and batches of 100 arrows or bolts. ")
                 .append("The plan maximizes the sum of tracked improvement scores ")
                 .append("among eligible catalog items; equal scores favour lower total cost. ")
                 .append("Best value compares selected upgrades by GP per improvement point. ")
-                .append("No sale proceeds, DPS, repair costs or full set effects included.");
+                .append("No sale proceeds, DPS, repair costs or full set effects included. ")
+                .append("Set protection preserves recognized equipped combinations only; whole-set purchases are not compared.");
         return new GearSmithAnalysis(profile.getUsername(), style.toString(), budget,
                 plan.cost, (double) plan.score / GearSmithBudgetOptimizer.SCORE_SCALE,
                 notes, cards, activityCards, otherSlots,
-                result.substring(explanationStart).trim(), result.toString());
+                result.substring(explanationStart).trim(),
+                result + (weaponReadiness.isEmpty() ? "" : "\n\nWEAPON READINESS\n" + weaponReadiness), weaponReadiness, setSummary);
     }
 
     private Upgrade evaluate(GearSmithEquipmentCatalog.Entry entry,
@@ -447,6 +530,12 @@ public class GearSmithUpgradeEngine
 
         checkSkill(missing, entry.requiredSkill, entry.requiredLevel);
         checkSkill(missing, entry.secondarySkill, entry.secondaryLevel);
+
+        // Elidinis' ward has three independent equip requirements.
+        if (entry.itemId == 25985)
+        {
+            checkSkill(missing, net.runelite.api.Skill.PRAYER, 80);
+        }
 
         if (entry.members && !profile.isMembersWorld())
         {
@@ -523,6 +612,10 @@ public class GearSmithUpgradeEngine
                 ? GearSmithAmmoCompatibility.PURCHASE_QUANTITY : 1;
         String ownedSource = ownership.source(entry.itemId, quantity);
         GearSmithActivityRewards.Goal activity = GearSmithActivityRewards.GOALS.get(entry.itemId);
+        if (activity != null && ownedSource == null)
+        {
+            GearSmithActivityRewards.addAcquisitionBlockers(entry.itemId, profile, missing);
+        }
         return new Upgrade(entry, currentName, current,
                 name(entry.itemId), candidate, ownedSource != null ? 0L : price * quantity,
                 budget, gain, missing, quantity, ownedSource, activity);
@@ -713,6 +806,14 @@ public class GearSmithUpgradeEngine
         {
             result.append("No dedicated Strength-only training style.\n");
         }
+        if (upgrade.entry.itemId == 22003)
+        {
+            result.append("Uncharged ward; full Dragon Slayer I completion is used as a conservative check. Charge gains and dragonfire effects are not scored.\n");
+        }
+        if (GearSmithAmmoCompatibility.isCrossbow(upgrade.entry.itemId))
+        {
+            result.append("Special attacks, bolt effects and monster-specific damage are not scored.\n");
+        }
         if (upgrade.entry.requiredQuest == net.runelite.api.Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE)
         {
             result.append("Full quest completion is used as a conservative check; individual boss kills can unlock ancient rings earlier.\n");
@@ -754,11 +855,11 @@ public class GearSmithUpgradeEngine
         {
             if (upgrade.quantity > 1 && upgrade.price > 0)
             {
-                result.append("Estimated price per arrow: ")
+                result.append("Estimated price per ").append(GearSmithAmmoCompatibility.ammoNoun(upgrade.entry.itemId)).append(": ")
                         .append(gp(upgrade.price / upgrade.quantity)).append("\n");
             }
             result.append(upgrade.quantity > 1
-                            ? "Estimated cost (" + upgrade.quantity + " arrows): "
+                            ? "Estimated cost (" + upgrade.quantity + " " + GearSmithAmmoCompatibility.ammoNoun(upgrade.entry.itemId) + "s): "
                             : (upgrade.entry.itemId == 24271 || upgrade.entry.itemId == 10499
                                     ? "Estimated component cost: "
                                     : (upgrade.entry.fixedCost != null ? "Shop price: " : "Estimated GE price: ")))

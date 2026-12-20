@@ -13,6 +13,8 @@ final class GearSmithAnalysis
     final long spend;
     final double score;
     final String notes;
+    final String weaponReadiness;
+    final String setProtection;
     final List<Card> upgrades;
     final List<Goal> goals;
     final String otherSlots;
@@ -21,7 +23,7 @@ final class GearSmithAnalysis
 
     GearSmithAnalysis(String player, String style, long budget, long spend, double score,
                       String notes, List<Card> upgrades, List<Goal> goals,
-                      String otherSlots, String explanation, String text)
+                      String otherSlots, String explanation, String text, String weaponReadiness, String setProtection)
     {
         this.player = player;
         this.style = style;
@@ -29,6 +31,8 @@ final class GearSmithAnalysis
         this.spend = spend;
         this.score = score;
         this.notes = notes;
+        this.weaponReadiness = weaponReadiness;
+        this.setProtection = setProtection;
         this.upgrades = List.copyOf(upgrades);
         this.goals = List.copyOf(goals);
         this.otherSlots = otherSlots;

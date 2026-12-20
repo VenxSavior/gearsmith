@@ -44,7 +44,11 @@ public final class GearSmithPlayerProfile
             Quest.THE_FREMENNIK_EXILES,
             Quest.ANIMAL_MAGNETISM,
             Quest.LOST_CITY,
-            Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE
+            Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE,
+            Quest.ROVING_ELVES,
+            Quest.SONG_OF_THE_ELVES,
+            Quest.UNDERGROUND_PASS,
+            Quest.LUNAR_DIPLOMACY
     );
 
     private GearSmithPlayerProfile(

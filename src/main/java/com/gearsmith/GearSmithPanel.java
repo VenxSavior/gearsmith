@@ -28,6 +28,7 @@ import javax.swing.JTextField;
 import javax.swing.JTabbedPane;
 import javax.swing.JScrollPane;
 import javax.swing.JComboBox;
+import javax.swing.JCheckBox;
 
 import net.runelite.client.ui.PluginPanel;
 
@@ -48,7 +49,18 @@ public class GearSmithPanel extends PluginPanel
     private final JTextArea equipmentArea = createTextArea();
     private final JTextArea playerArea = createTextArea();
 
+    @FunctionalInterface
+    interface RefreshAction
+    {
+        void accept(long budget, GearSmithCombatStyle style, boolean preserveSets);
+    }
+
     public GearSmithPanel(BiConsumer<Long, GearSmithCombatStyle> refreshAction)
+    {
+        this((budget, style, preserveSets) -> refreshAction.accept(budget, style));
+    }
+
+    GearSmithPanel(RefreshAction refreshAction)
     {
         setLayout(new BorderLayout(0, 8));
 
@@ -75,7 +87,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.10.0-alpha.1");
+        JLabel version = new JLabel("v0.16.0-alpha.1");
         version.setForeground(Color.GRAY);
 
         JLabel styleLabel = new JLabel("Combat style");
@@ -102,6 +114,10 @@ public class GearSmithPanel extends PluginPanel
 
         budgetStatus.setForeground(Color.GRAY);
 
+        JCheckBox preserveSets = new JCheckBox("Preserve set bonuses", true);
+        preserveSets.setOpaque(false);
+        preserveSets.setToolTipText("Keep recognized worn set combinations. Turn off to compare raw stats only.");
+
         JButton analyzeButton = new JButton("Analyze");
 
         analyzeButton.addActionListener(event ->
@@ -125,7 +141,7 @@ public class GearSmithPanel extends PluginPanel
                 budgetStatus.setText("Total budget applied");
 
                 refreshAction.accept(budget,
-                        (GearSmithCombatStyle) styleSelect.getSelectedItem());
+                        (GearSmithCombatStyle) styleSelect.getSelectedItem(), preserveSets.isSelected());
             }
             catch (NumberFormatException exception)
             {
@@ -139,6 +155,7 @@ public class GearSmithPanel extends PluginPanel
         );
 
         styleSelect.addActionListener(event -> analyzeButton.doClick());
+        preserveSets.addActionListener(event -> analyzeButton.doClick());
 
         // Align controls
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -149,6 +166,7 @@ public class GearSmithPanel extends PluginPanel
         budgetField.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
         analyzeButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+        preserveSets.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         controls.add(title);
         controls.add(version);
@@ -160,6 +178,7 @@ public class GearSmithPanel extends PluginPanel
         controls.add(budgetField);
         controls.add(budgetStatus);
         controls.add(Box.createVerticalStrut(4));
+        controls.add(preserveSets);
         controls.add(analyzeButton);
 
         // Create separate analysis tabs
@@ -257,8 +276,20 @@ public class GearSmithPanel extends PluginPanel
                 gp(analysis.budget - analysis.spend), GREEN));
         summary.add(metric("Slots improved", Integer.toString(analysis.upgrades.size()), Color.WHITE));
         summary.add(metric("Improvement score", String.format(Locale.US, "%,.1f", analysis.score), Color.WHITE));
+        if (!analysis.setProtection.isEmpty())
+        {
+            summary.add(wrap(analysis.setProtection, GOLD, 116));
+        }
         collapse(summary, "Analysis notes", "notes", wrap(analysis.notes + "\n\n" + analysis.explanation, MUTED, 116));
         addCard(summary);
+        if (!analysis.weaponReadiness.isEmpty())
+        {
+            JPanel readiness = card();
+            readiness.add(heading("Weapon readiness"));
+            collapse(readiness, "Charges & paths", "readiness",
+                    wrap(analysis.weaponReadiness, Color.WHITE, 116));
+            addCard(readiness);
+        }
 
         if (analysis.upgrades.isEmpty())
         {
@@ -285,7 +316,7 @@ public class GearSmithPanel extends PluginPanel
             }
             panel.add(Box.createVerticalStrut(4));
             String cost = upgrade.ownedSource != null ? "Owned • 0 GP" :
-                    gp(upgrade.cost) + (upgrade.quantity > 1 ? " / " + upgrade.quantity + " arrows" : "");
+                    gp(upgrade.cost) + (upgrade.quantity > 1 ? " / " + upgrade.quantity + " " + GearSmithAmmoCompatibility.ammoNoun(upgrade.itemId) + "s" : "");
             panel.add(wrap(cost, upgrade.cost == 0 ? GREEN : GOLD, 116));
             collapse(panel, "Details", "slot:" + upgrade.slot.name(),
                     wrap(upgrade.details.trim(), Color.WHITE, 116));
