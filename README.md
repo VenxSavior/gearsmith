@@ -53,7 +53,7 @@ Unseen activity rewards are shown as goals, not assumed available.
 
 The live metadata checks exclude conflicts in evaluated catalog candidates, not every possible item. Requirements, current item metadata, and missing gear still need ongoing human review.
 
-This is a development beta candidate, not an approved Plugin Hub release.
+This is a release candidate, not an approved Plugin Hub release.
 
 ## Local development (Windows)
 
@@ -79,5 +79,5 @@ saved by GearSmith.
 
 ## Status
 
-v0.40.0-beta.1 is a public beta candidate for local testing. It is not yet
+v1.0.0-rc.1 is a release candidate for local testing. It is not yet
 listed in the Plugin Hub; review and live testing remain pending.

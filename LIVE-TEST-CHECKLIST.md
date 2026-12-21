@@ -4,7 +4,7 @@ Use development client manually; never automate game input.
 
 | ID | Scenario | Expected | Result |
 |---|---|---|---|
-| 01 | Build and launch | Version v0.40.0-beta.1, custom icon, three tabs | |
+| 01 | Build and launch | Version v1.0.0-rc.1, custom icon, three tabs | |
 | 02 | Log out with cards displayed | Previous gear and player information cleared promptly | |
 | 03 | Log in and hop worlds | Fresh account/world gear, no old recommendations | |
 | 04 | Disable/re-enable while analysis is queued | Only new instance can update UI | |

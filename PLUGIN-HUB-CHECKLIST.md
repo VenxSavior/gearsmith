@@ -1,4 +1,4 @@
-# GearSmith v0.40.0-beta.1 — public beta release gate
+# GearSmith v1.0.0-rc.1 — public beta release gate
 
 ## 1. Local verification (owner)
 - [ ] Apply the update to the working v0.36.0-beta.1 project.
@@ -21,7 +21,7 @@
       description=Account-aware equipment upgrade recommendations within a GP budget.
       tags=gear,equipment,upgrades,budget,ironman
       plugins=com.gearsmith.GearSmithPlugin
-      version=0.40.0-beta.1
+      version=1.0.0-rc.1
       build=standard (only if existing Gradle project needs no custom dependency/build steps)
 - [ ] Verify build.gradle uses GearSmithPluginTest, Java 11 and latest.release.
 - [ ] Verify settings.gradle project name, Java package and config group are GearSmith.

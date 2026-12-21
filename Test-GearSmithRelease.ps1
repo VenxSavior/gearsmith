@@ -20,7 +20,7 @@ if (Exists "runelite-plugin.properties") {
     Check ($props["plugins"] -eq "com.gearsmith.GearSmithPlugin") "Plugin class correct"
     Check (-not [string]::IsNullOrWhiteSpace($props["author"]) -and $props["author"] -notmatch 'Your Name|Example|<|TODO') "Author supplied (confirm public identity)"
     Check (-not [string]::IsNullOrWhiteSpace($props["description"])) "Description supplied"
-    Check ($props["version"] -eq "0.40.0-beta.1") "Release version matches sidebar"
+    Check ($props["version"] -eq "1.0.0-rc.1") "Release version matches sidebar"
     Check ($props["build"] -eq "standard") "Standard build requested (review custom Gradle needs before changing)"
 }
 if (Exists "build.gradle") {
