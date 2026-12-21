@@ -170,6 +170,11 @@ public final class GearSmithDiaryProgress
         return new GearSmithDiaryProgress(snapshot);
     }
 
+    boolean sameProgress(GearSmithDiaryProgress other)
+    {
+        return other != null && states.equals(other.states);
+    }
+
     public RewardState getState(Region region, Tier tier)
     {
         return states.get(region).get(tier);

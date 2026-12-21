@@ -166,7 +166,7 @@ public final class GearSmithEquipmentCatalog
         return List.copyOf(entries);
     }
 
-    private static Entry parseEntry(String line)
+    static Entry parseEntry(String line)
     {
         String[] columns = line.split(",", -1);
 
@@ -307,6 +307,9 @@ public final class GearSmithEquipmentCatalog
         {
             throw new IllegalArgumentException("Weapon family required only for weapons.");
         }
+
+        if (!weaponFamily.isEmpty() && !weaponFamily.matches("[A-Z][A-Z_0-9]*"))
+            throw new IllegalArgumentException("Invalid weapon family.");
 
         Skill secondarySkill = columns[13].isEmpty()
                 ? null : Skill.valueOf(columns[13]);

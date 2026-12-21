@@ -38,6 +38,8 @@ final class GearSmithIronmanRoutes
                 1725,1727,1729,1731,1704,6585,19553,19547,19544,19550);
         add(routes, "Complete Imp Catcher or exchange the four beads with Wizard Mizgog for a replacement.",1478);
         add(routes, "Craft from leather or buy from an appropriate equipment shop.",1129,1095,1063,1061);
+        add(routes, "Fletch from two oak logs (27 Fletching), or obtain the spawn at the Ranging Guild.",22251);
+        add(routes, "Craft using an oak shield, hard leather and bronze nails (41 Crafting).",22269);
         add(routes, "Craft from the appropriate dragon leather; check Crafting level and materials.",
                 1135,1099,1065,2499,2493,2487,2501,2495,2489,2503,2497,2491);
         add(routes, "Treasure Trails reward; item is not guaranteed.",2581,2577,
@@ -163,6 +165,14 @@ final class GearSmithIronmanRoutes
         add(routes, "Waterbirth Island materials and Dagannoth hides; Fremennik Trials unlock.",6128,6129,6130,6137,6139,6141);
         add(routes, "Theatre of Blood rare reward.",22324,22323,22325);
         add(routes, "Theatre of Blood Avernic defender hilt plus dragon defender.",22322);
+        add(routes, "Buy early halberds from appropriate shops; Tyras Camp access or alternative sources for higher metals.",3190,3192,3194,3196,3198,3200,3202);
+        add(routes, "Buy from Sir Vyvin after Wanted! and the item-specific White Knight rank (rank not verified).",6589,6591,6599,6601,6605,6607,6609,6611,6613,6615,6617,6619,6621,6623,6625,6627,6629,6631,6633);
+        add(routes, "Spined dagannoth drops; no equip skill or quest requirement.",6143,6149);
+        add(routes, "Giant rock crab or other appropriate crab drops.",6145,6151);
+        add(routes, "Wallasalki drops; no equip skill or quest requirement.",6147,6153);
+        add(routes, "Craft with cured yak hides; Fremennik Isles access required for Neitiznot tanning.",10822,10824);
+        add(routes, "Make on Neitiznot stump during or after Fremennik Isles; check materials and Woodcutting.",10826);
+        add(routes, "Obtain during Another Slice of H.A.M. or reclaim from Tegdak after the quest.",11061);
         return Map.copyOf(routes);
     }
 
@@ -192,6 +202,15 @@ final class GearSmithIronmanRoutes
             route = "Buy standard arrows from an archery shop; verify stock and quantity.";
         switch (e.itemId)
         {
+            case 10822: case 10824: case 10826:
+                if (!profile.isQuestComplete(Quest.THE_FREMENNIK_ISLES))
+                    missing.add("Fremennik Isles access for the documented crafting route (completion is conservative)");
+                if (e.itemId == 10826) checkRouteSkill(missing,profile,Skill.WOODCUTTING,56,"Neitiznot shield crafting route");
+                break;
+            case 29577:
+                if (!profile.isQuestComplete(Quest.WHILE_GUTHIX_SLEEPS))
+                    missing.add("While Guthix Sleeps for Tormented Demons");
+                break;
             case 1333:
                 route = profile.isMembersWorld()
                         ? "Drop from Zamorak warriors or fire giants; alternatively smith at 90 Smithing."

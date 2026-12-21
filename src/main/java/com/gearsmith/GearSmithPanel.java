@@ -62,6 +62,11 @@ public class GearSmithPanel extends PluginPanel
 
     GearSmithPanel(RefreshAction refreshAction)
     {
+        this(refreshAction, GearSmithPreferences.defaults());
+    }
+
+    GearSmithPanel(RefreshAction refreshAction, GearSmithPreferences initial)
+    {
         setLayout(new BorderLayout(0, 8));
 
         setBorder(
@@ -87,20 +92,22 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.24.0-alpha.1");
-        version.setForeground(Color.GRAY);
+        JLabel version = new JLabel("v0.40.0-beta.1");
+        version.setForeground(MUTED);
 
         JLabel styleLabel = new JLabel("Combat style");
         JComboBox<GearSmithCombatStyle> styleSelect =
                 new JComboBox<>(GearSmithCombatStyle.values());
-        styleSelect.setSelectedItem(GearSmithCombatStyle.SLASH);
+        styleSelect.setSelectedItem(initial.style);
+        styleSelect.setToolTipText("Compare bonuses for your selected combat style.");
         styleSelect.setMaximumSize(new Dimension(
                 Integer.MAX_VALUE, styleSelect.getPreferredSize().height));
 
         // Budget controls
         JLabel budgetLabel = new JLabel("Total budget (GP)");
 
-        JTextField budgetField = new JTextField();
+        JTextField budgetField = new JTextField(initial.budget == Long.MAX_VALUE ? "" : String.format(Locale.US, "%,d", initial.budget));
+        budgetField.setToolTipText("Total GP for all recommended upgrades. Blank means unlimited.");
 
         budgetField.setMaximumSize(
                 new Dimension(
@@ -110,35 +117,26 @@ public class GearSmithPanel extends PluginPanel
         );
 
         JLabel budgetStatus =
-                new JLabel("Blank = no budget limit");
+                new JLabel(initial.budget == Long.MAX_VALUE ? "Blank = no budget limit" : "Saved budget loaded");
 
-        budgetStatus.setForeground(Color.GRAY);
+        budgetStatus.setForeground(MUTED);
 
-        JCheckBox preserveSets = new JCheckBox("Preserve set bonuses", true);
+        JCheckBox preserveSets = new JCheckBox("Preserve set bonuses", initial.preserveSets);
         preserveSets.setOpaque(false);
+        preserveSets.setForeground(Color.WHITE);
         preserveSets.setToolTipText("Keep recognized worn set combinations. Turn off to compare raw stats only.");
 
         JButton analyzeButton = new JButton("Analyze");
+        analyzeButton.setToolTipText("Refresh your account, gear, ownership and estimated prices.");
 
         analyzeButton.addActionListener(event ->
         {
             try
             {
-                String input = budgetField.getText()
-                        .trim()
-                        .replace(",", "");
+                long budget = GearSmithPreferences.parseBudget(budgetField.getText());
 
-                long budget = input.isEmpty()
-                        ? Long.MAX_VALUE
-                        : Long.parseLong(input);
-
-                if (budget < 0)
-                {
-                    throw new NumberFormatException();
-                }
-
-                budgetStatus.setForeground(Color.GRAY);
-                budgetStatus.setText("Total budget applied");
+                budgetStatus.setForeground(MUTED);
+                budgetStatus.setText(budget == Long.MAX_VALUE ? "Unlimited budget" : "Budget applied");
 
                 refreshAction.accept(budget,
                         (GearSmithCombatStyle) styleSelect.getSelectedItem(), preserveSets.isSelected());
@@ -146,7 +144,7 @@ public class GearSmithPanel extends PluginPanel
             catch (NumberFormatException exception)
             {
                 budgetStatus.setForeground(Color.RED);
-                budgetStatus.setText("Invalid GP amount");
+                budgetStatus.setText("Invalid GP — not applied");
             }
         });
 
@@ -179,7 +177,29 @@ public class GearSmithPanel extends PluginPanel
         controls.add(budgetStatus);
         controls.add(Box.createVerticalStrut(4));
         controls.add(preserveSets);
-        controls.add(analyzeButton);
+        JPanel buttons = new JPanel(new java.awt.GridLayout(1, 2, 4, 0));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JButton reset = new JButton("Reset");
+        reset.setToolTipText("Restore unlimited budget, Slash and set protection.");
+        // Suppress intermediate callbacks when resetting the form.
+        reset.addActionListener(event -> {
+            java.awt.event.ActionListener[] styleListeners = styleSelect.getActionListeners();
+            java.awt.event.ActionListener[] setListeners = preserveSets.getActionListeners();
+            for (java.awt.event.ActionListener l : styleListeners) styleSelect.removeActionListener(l);
+            for (java.awt.event.ActionListener l : setListeners) preserveSets.removeActionListener(l);
+            styleSelect.setSelectedItem(GearSmithCombatStyle.SLASH);
+            preserveSets.setSelected(true);
+            budgetField.setText("");
+            for (java.awt.event.ActionListener l : styleListeners) styleSelect.addActionListener(l);
+            for (java.awt.event.ActionListener l : setListeners) preserveSets.addActionListener(l);
+            analyzeButton.doClick();
+        });
+        buttons.add(analyzeButton);
+        buttons.add(reset);
+        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, buttons.getPreferredSize().height));
+        controls.add(Box.createVerticalStrut(3));
+        controls.add(buttons);
 
         // Create separate analysis tabs
         JTabbedPane tabs = new JTabbedPane();
@@ -282,7 +302,9 @@ public class GearSmithPanel extends PluginPanel
                     gp(analysis.budget - analysis.spend), GREEN));
         }
         summary.add(metric("Slots improved", Integer.toString(analysis.upgrades.size()), Color.WHITE));
-        summary.add(metric("Improvement score", String.format(Locale.US, "%,.1f", analysis.score), Color.WHITE));
+        JLabel score = metric("Improvement score", String.format(Locale.US, "%,.1f", analysis.score), Color.WHITE);
+        score.setToolTipText("Weighted stat improvement, not DPS or percent damage.");
+        summary.add(score);
         if (!analysis.setProtection.isEmpty())
         {
             summary.add(wrap(analysis.setProtection, GOLD, 116));
@@ -326,7 +348,9 @@ public class GearSmithPanel extends PluginPanel
             panel.add(Box.createVerticalStrut(4));
             String cost = upgrade.ownedSource != null ? "Owned • 0 GP" :
                     gp(upgrade.cost) + (upgrade.quantity > 1 ? " / " + upgrade.quantity + " " + GearSmithAmmoCompatibility.ammoNoun(upgrade.itemId) + "s" : "");
-            panel.add(wrap(cost, upgrade.cost == 0 ? GREEN : GOLD, 116));
+            JLabel price = wrap(cost, upgrade.cost == 0 ? GREEN : GOLD, 116);
+            price.setToolTipText(upgrade.ownedSource != null ? upgrade.ownedSource : "Estimated acquisition cost; actual prices may vary");
+            panel.add(price);
             collapse(panel, "Details", "slot:" + upgrade.slot.name(),
                     wrap(upgrade.details.trim(), Color.WHITE, 116));
             addCard(panel);
@@ -360,7 +384,7 @@ public class GearSmithPanel extends PluginPanel
         upgradesList.repaint();
         SwingUtilities.invokeLater(() ->
         {
-            if (lastPlanText == analysis.text)
+            if (analysis.player.equals(lastPlayer) && analysis.text.equals(lastPlanText))
             {
                 upgradeScroll.getVerticalScrollBar().setValue(scroll);
             }

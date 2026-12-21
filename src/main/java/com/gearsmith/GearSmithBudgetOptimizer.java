@@ -74,6 +74,24 @@ final class GearSmithBudgetOptimizer
         return Math.round(gain * SCORE_SCALE);
     }
 
+    static <T> List<Option<T>> prune(List<Option<T>> group,long budget)
+    {
+        TreeMap<Long,Option<T>> bestByPrice=new TreeMap<>();
+        for (Option<T> choice:group)
+        {
+            if(choice.cost>budget) continue;
+            Option<T> old=bestByPrice.get(choice.cost);
+            if(old==null || choice.score>old.score) bestByPrice.put(choice.cost,choice);
+        }
+        List<Option<T>> result=new ArrayList<>();
+        long maxScore=0;
+        for(Option<T> option:bestByPrice.values())
+        {
+            if(option.score>maxScore) { result.add(option); maxScore=option.score; }
+        }
+        return result;
+    }
+
     static <T> Plan<T> optimize(List<List<Option<T>>> groups, long budget)
     {
         if (budget < 0)
@@ -81,10 +99,27 @@ final class GearSmithBudgetOptimizer
             throw new IllegalArgumentException("Budget must be non-negative");
         }
 
+        List<List<Option<T>>> reduced = new ArrayList<>();
+        for (List<Option<T>> group : groups) reduced.add(prune(group,budget));
+        // If every slot's best choice fits together, no knapsack frontier is needed.
+        long directCost=0, directScore=0;
+        List<T> directItems=new ArrayList<>();
+        boolean fits=true;
+        for (List<Option<T>> group : reduced)
+        {
+            if (group.isEmpty()) continue;
+            Option<T> best=group.get(group.size()-1); // strictly increasing scores
+            if (best.cost > budget-directCost) { fits=false; break; }
+            directCost+=best.cost;
+            directScore=Math.addExact(directScore,best.score);
+            directItems.add(best.item);
+        }
+        if (fits) return new Plan<>(directCost,directScore,directItems);
+
         TreeMap<Long, State<T>> frontier = new TreeMap<>();
         frontier.put(0L, new State<>(0L, 0L, null, null));
 
-        for (List<Option<T>> group : groups)
+        for (List<Option<T>> group : reduced)
         {
             // Each state initially represents keeping the current item.
             TreeMap<Long, State<T>> next = new TreeMap<>(frontier);

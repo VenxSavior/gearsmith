@@ -21,6 +21,9 @@ final class GearSmithActivityRewards
     }
 
     static final Map<Integer, Goal> GOALS = Map.ofEntries(
+        Map.entry(23987, new Goal(20, "Crystal halberd: complete Hard Western Provinces diary; obtain/charge a crystal weapon seed at a suitable vendor or singing bowl. Costs and charges not checked.")),
+        Map.entry(10887, new Goal(15, "The Great Brain Robbery: defeat Barrelchest and pay Smith to repair the anchor. Reclaim costs not included.")),
+        Map.entry(10581, new Goal(10, "Contact!: obtain the keris from Giant Scarab; reclaim from Osman/Selim if necessary.")),
         Map.entry(27021, new Goal(10, "Giants' Foundry: exchange 5,000 Foundry Reputation after Sleeping Giants.")),
         Map.entry(21752, new Goal(15, "Obtain a granite ring and imbue it through Nightmare Zone, Soul Wars or an imbue scroll. Base ring and point costs not included.")),
         Map.entry(3840, new Goal(15, "After Horror from the Deep, obtain the damaged Saradomin book and fill it with all four Saradomin pages. Book and pages not priced.")),

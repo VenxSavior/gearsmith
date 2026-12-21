@@ -15,7 +15,7 @@ final class GearSmithMeleeHands
             11802,11804,11806,11808,26233,13263,29796,11838,
             21003,13652,3204,4718,4726,4747,4755,27021,22325,22486,
             1237,1239,1241,4580,1243,1245,1247,1249,11824,4158,
-            3095,3096,3097,3098,3099,3100,3101,29577,6587,20756,4153,6528,21015,20997,22547,22550,27652,27655);
+            3095,3096,3097,3098,3099,3100,3101,29577,6587,20756,4153,6528,21015,20997,22547,22550,27652,27655,3190,3192,3194,3196,3198,3200,3202,6599,6609,10887,23987,12809,28338);
 
     static boolean isTwoHanded(int id, ItemEquipmentStats s)
     {
@@ -35,6 +35,7 @@ final class GearSmithMeleeHands
                 .dcrush(weapon.getDcrush() + offhand.getDcrush())
                 .drange(weapon.getDrange() + offhand.getDrange())
                 .dmagic(weapon.getDmagic() + offhand.getDmagic())
+                .prayer(weapon.getPrayer() + offhand.getPrayer())
                 .str(weapon.getStr() + offhand.getStr())
                 .rstr(weapon.getRstr() + offhand.getRstr())
                 .mdmg((float)(weapon.getMdmg() + offhand.getMdmg()))

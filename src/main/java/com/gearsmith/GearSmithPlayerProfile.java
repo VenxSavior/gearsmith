@@ -60,7 +60,14 @@ public final class GearSmithPlayerProfile
             Quest.SLEEPING_GIANTS,
             Quest.RECRUITMENT_DRIVE,
             Quest.THE_SLUG_MENACE,
-            Quest.WANTED
+            Quest.WANTED,
+            Quest.BARBARIAN_TRAINING,
+            Quest.CONTACT,
+            Quest.ANOTHER_SLICE_OF_HAM,
+            Quest.THE_GREAT_BRAIN_ROBBERY,
+            Quest.BENEATH_CURSED_SANDS,
+            Quest.WHILE_GUTHIX_SLEEPS,
+            Quest.THE_LOST_TRIBE
     );
 
     private static final List<Quest> RFD_RESCUES = List.of(
@@ -121,10 +128,8 @@ public final class GearSmithPlayerProfile
                 continue;
             }
 
-            levels.put(
-                    skill,
-                    client.getRealSkillLevel(skill)
-            );
+            int level = client.getRealSkillLevel(skill);
+            if (level > 0) levels.put(skill, level);
         }
 
         Map<Quest, QuestState> questStates =
@@ -156,6 +161,14 @@ public final class GearSmithPlayerProfile
             }
         }
 
+        for (GearSmithEquipmentCatalog.Entry entry : GearSmithEquipmentCatalog.ITEMS)
+        {
+            if (entry.requiredQuest != null && (membersWorld || !entry.members))
+                questStates.computeIfAbsent(entry.requiredQuest, q -> q.getState(client));
+        }
+
+        questStates.values().removeIf(java.util.Objects::isNull);
+
         return new GearSmithPlayerProfile(
                 username,
                 accountType,
@@ -165,6 +178,15 @@ public final class GearSmithPlayerProfile
                 questStates,
                 GearSmithDiaryProgress.capture(client, membersWorld)
         );
+    }
+
+    /** Cheap snapshot comparison: boosts and XP do not change eligibility. */
+    boolean sameProgress(GearSmithPlayerProfile other)
+    {
+        return other != null && username.equals(other.username) &&
+                accountType.equals(other.accountType) && membersWorld == other.membersWorld &&
+                totalLevel == other.totalLevel && levels.equals(other.levels) &&
+                questStates.equals(other.questStates) && diaries.sameProgress(other.diaries);
     }
 
     public String getUsername()
@@ -269,6 +291,10 @@ public final class GearSmithPlayerProfile
         {
             appendQuest(result, quest);
         }
+
+        questStates.keySet().stream().filter(q -> !FREE_QUESTS.contains(q) && !MEMBERS_QUESTS.contains(q)
+                && !RFD_RESCUES.contains(q) && q != Quest.RECIPE_FOR_DISASTER__ANOTHER_COOKS_QUEST)
+                .sorted().forEach(q -> appendQuest(result,q));
 
         result.append("\nRECIPE FOR DISASTER PROGRESS\n");
         if (membersWorld)

@@ -38,7 +38,13 @@ public class GearSmithUpgradeEngine
 
     private final GearSmithPlayerProfile profile;
     private final ItemManager itemManager;
-    private final GearSmithOwnership ownership;
+    private final GearSmithOwnership originalOwnership;
+    private GearSmithOwnership ownership;
+    private GearSmithVariants variants;
+    private int missingStats, conflictingEntries;
+    private final List<String> catalogConflicts = new ArrayList<>();
+
+    boolean hasUnavailableCatalogData() { return missingStats > 0; }
 
     public GearSmithUpgradeEngine(
             GearSmithPlayerProfile profile, ItemManager itemManager)
@@ -51,7 +57,7 @@ public class GearSmithUpgradeEngine
     {
         this.profile = profile;
         this.itemManager = itemManager;
-        this.ownership = ownership;
+        this.originalOwnership = ownership;
     }
 
     public String recommendEquipment(ItemContainer equipment, long budget)
@@ -74,6 +80,12 @@ public class GearSmithUpgradeEngine
     GearSmithAnalysis analyzeEquipment(ItemContainer equipment, long budget,
                                        GearSmithCombatStyle style, boolean preserveSets)
     {
+        if (budget < 0) throw new IllegalArgumentException("Budget must be non-negative");
+        missingStats = 0;
+        conflictingEntries = 0;
+        catalogConflicts.clear();
+        variants = new GearSmithVariants(itemManager,profile.isMembersWorld());
+        ownership = originalOwnership.withVariants(variants);
         boolean ironman = GearSmithIronmanRoutes.isIronman(profile);
         GearSmithSetProtection sets = GearSmithSetProtection.detect(equipment, itemManager);
         String setSummary = sets.summary(preserveSets);
@@ -103,7 +115,7 @@ public class GearSmithUpgradeEngine
                 EquipmentInventorySlot.WEAPON.getSlotIdx());
         boolean hasWeapon = weapon != null && weapon.getId() > 0;
         GearSmithEquipmentCatalog.Entry wornWeapon = hasWeapon
-                ? findEntry(weapon.getId()) : null;
+                ? variants.entry(weapon.getId()) : null;
         boolean matchingWeapon = !hasWeapon ||
                 (wornWeapon != null && wornWeapon.supports(style));
         Item ammo = equipment.getItem(EquipmentInventorySlot.AMMO.getSlotIdx());
@@ -111,9 +123,11 @@ public class GearSmithUpgradeEngine
         boolean hasAmmo = ammo != null && ammo.getId() > 0;
         boolean hasShield = shield != null && shield.getId() > 0;
         ItemEquipmentStats wornWeaponStats = hasWeapon ? stats(weapon.getId()) : null;
-        boolean wornTwoHanded = hasWeapon && GearSmithMeleeHands.isTwoHanded(weapon.getId(), wornWeaponStats);
+        boolean wornTwoHanded = hasWeapon && GearSmithMeleeHands.isTwoHanded(variants.base(weapon.getId()), wornWeaponStats);
         ItemEquipmentStats offhandStats = hasShield ? stats(shield.getId()) : null;
-        int weaponId = hasWeapon ? weapon.getId() : -1;
+        int weaponId = hasWeapon ? variants.base(weapon.getId()) : -1;
+        if (hasWeapon && weaponId != weapon.getId())
+            result.append("Recognized equipped variant: ").append(name(weapon.getId())).append(" → ").append(name(weaponId)).append("\n\n");
         int ammoId = hasAmmo ? ammo.getId() : -1;
         boolean specialistWeapon = GearSmithSpecialistGear.advisory(weaponId);
         GearSmithChargedWeapons charged = new GearSmithChargedWeapons(itemManager, profile, ownership);
@@ -304,6 +318,15 @@ public class GearSmithUpgradeEngine
             }
         }
 
+        if (missingStats > 0 || conflictingEntries > 0)
+        {
+            String audit = "Catalog data skipped: " + missingStats + " unavailable, " +
+                    conflictingEntries + " conflicting equipment records. Reanalyze when data is ready.";
+            if (!catalogConflicts.isEmpty()) audit += "\nFirst conflicts: " + String.join("; ", catalogConflicts);
+            notes += "\n\n" + audit;
+            result.append(audit).append("\n\n");
+        }
+
         // Retain all eligible alternatives so a cheaper per-slot choice
         // can enable greater aggregate improvements elsewhere.
         GearSmithBudgetOptimizer.Plan<Upgrade> plan = optimizeHands(paths, budget, false);
@@ -366,6 +389,8 @@ public class GearSmithUpgradeEngine
                         style == GearSmithCombatStyle.MAGIC ? "Magic defence" : "Ranged defence",
                         style.styleDefence(upgrade.bonuses) - style.styleDefence(upgrade.current)));
             }
+            int prayerDelta = upgrade.bonuses.getPrayer() - upgrade.current.getPrayer();
+            if (prayerDelta != 0) deltas.add(new GearSmithAnalysis.Delta("Prayer (not scored)", prayerDelta));
             cards.add(new GearSmithAnalysis.Card(upgrade.entry.slot,
                     worn == null ? -1 : worn.getId(), upgrade.entry.itemId,
                     upgrade.currentName, upgrade.itemName + (upgrade.twoHanded ? " (two-handed)" : ""), upgrade.price,
@@ -527,7 +552,7 @@ public class GearSmithUpgradeEngine
                 .append("among eligible catalog items; equal scores favour lower total cost. ")
                 .append("Best value compares selected upgrades by GP per improvement point. ");
         }
-        result.append("No sale proceeds, DPS, repair costs or full set effects included. ")
+        result.append("No sale proceeds, DPS, repair costs or full set effects included. Same-stat variants are recognized when verified. Paid defence-only gains below one point are omitted; owned/free equipment and offensive gains are retained. ")
                 .append("Protection preserves recognized equipped combinations and Slayer task gear; whole-set purchases are not compared.");
         return new GearSmithAnalysis(profile.getUsername(), style.toString(), budget,
                 plan.cost, (double) plan.score / GearSmithBudgetOptimizer.SCORE_SCALE,
@@ -566,7 +591,7 @@ public class GearSmithUpgradeEngine
 
         if (!empty)
         {
-            if (equipped.getId() == entry.itemId)
+            if (variants.base(equipped.getId()) == entry.itemId && !unusableAmmo)
             {
                 return null;
             }
@@ -587,8 +612,15 @@ public class GearSmithUpgradeEngine
         }
 
         ItemEquipmentStats candidate = stats(entry.itemId);
-        if (candidate == null)
+        String conflict = variants.catalogConflict(entry, candidate);
+        if (conflict != null)
         {
+            if (candidate == null) missingStats++;
+            else
+            {
+                conflictingEntries++;
+                if (catalogConflicts.size() < 5) catalogConflicts.add(entry.itemId + " " + conflict);
+            }
             return null;
         }
 
@@ -626,11 +658,12 @@ public class GearSmithUpgradeEngine
 
         checkSkill(missing, entry.requiredSkill, entry.requiredLevel);
         checkSkill(missing, entry.secondarySkill, entry.secondaryLevel);
-        // No reliable individual Barbarian Smithing flag verified. A currently
-        // wielded hasta or lance proves the equip unlock; mere bank ownership does not.
+        // Full Barbarian Training is a conservative unlock. For partial training,
+        // a currently wielded hasta/lance proves Smithing; mere bank ownership does not.
         if (GearSmithSpecialistGear.barbarianSmithingRequired(entry.itemId) &&
-                !GearSmithSpecialistGear.barbarianSmithingRequired(wornWeaponId))
-            missing.add("Barbarian Smithing (not independently verified; wield a hasta or lance to confirm)");
+                !GearSmithSpecialistGear.barbarianSmithingRequired(wornWeaponId) &&
+                !profile.isQuestComplete(net.runelite.api.Quest.BARBARIAN_TRAINING))
+            missing.add("Barbarian Smithing (finish Barbarian Training or wield a hasta/lance to confirm partial training)");
 
         // Culinaromancer chest stock depends on the number rescued, not
         // which specific guests are completed. Do not infer Daero training.
@@ -644,6 +677,15 @@ public class GearSmithUpgradeEngine
                         + profile.getRfdRescues() + "/8)");
             if (entry.itemId >= 7460 && !profile.isQuestComplete(net.runelite.api.Quest.RECIPE_FOR_DISASTER))
                 missing.add("Daero training not checked; full Recipe for Disaster is the conservative equip unlock");
+        }
+
+        // Crystal halberd requires Agility in addition to Attack and Strength.
+        if (entry.itemId == 23987)
+        {
+            checkSkill(missing, net.runelite.api.Skill.AGILITY, 50);
+            if (!profile.getDiaries().isRewardClaimed(GearSmithDiaryProgress.Region.WESTERN,
+                    GearSmithDiaryProgress.Tier.HARD))
+                missing.add("Western Provinces hard diary (completed and reward claimed to verify)");
         }
 
         // Spirit shields and ancient sceptres have three independent equip requirements.
@@ -710,22 +752,22 @@ public class GearSmithUpgradeEngine
 
         boolean ironman = GearSmithIronmanRoutes.isIronman(profile);
         long price = entry.fixedCost == null
-                ? (ironman ? 0L : itemManager.getItemPrice(entry.itemId))
+                ? (ironman || !variants.geTradeable(entry.itemId) ? 0L : variants.price(entry.itemId))
                 : entry.fixedCost;
 
         // Untradeable upgrades have explicit purchase recipes. A missing
         // component price remains unknown; never use an untradeable GE price.
         if (!ironman && entry.itemId == 24271)
         {
-            long jaw = itemManager.getItemPrice(24268);
+            long jaw = variants.price(24268);
             long helm = !empty && equipped.getId() == 10828
-                    ? 0L : itemManager.getItemPrice(10828);
+                    ? 0L : variants.price(10828);
             price = jaw > 0 && (helm > 0 || (!empty && equipped.getId() == 10828))
                     ? jaw + helm : 0L;
         }
         else if (!ironman && entry.itemId == 10499)
         {
-            long steelArrow = itemManager.getItemPrice(886);
+            long steelArrow = variants.price(886);
             long replacementFee = !empty && equipped.getId() == 10498 ? 0L : 999L;
             price = steelArrow > 0 ? steelArrow * 75L + replacementFee : 0L;
         }
@@ -748,13 +790,17 @@ public class GearSmithUpgradeEngine
         {
             GearSmithActivityRewards.addAcquisitionBlockers(entry.itemId, profile, missing);
         }
+        if (!ironman && ownedSource == null && activity == null && price > 0
+                && gain < 1.0 && style.attack(candidate) == style.attack(current)
+                && Double.compare(style.power(candidate),style.power(current)) == 0)
+            return null; // don't spend GP for less than one defensive score point
         if (ironman && ownedSource == null)
         {
             activity = GearSmithIronmanRoutes.goal(entry, profile, price, activity, missing);
         }
         return new Upgrade(entry, currentName, current,
                 name(entry.itemId), candidate, ownedSource != null || ironman ? 0L : price * quantity,
-                budget, gain, missing, quantity, ownedSource, activity, twoHanded, removesShield);
+                budget, gain, new ArrayList<>(new java.util.LinkedHashSet<>(missing)), quantity, ownedSource, activity, twoHanded, removesShield);
     }
 
     // Report blockers without presenting locked or over-budget gear as an
@@ -823,18 +869,6 @@ public class GearSmithUpgradeEngine
         }
     }
 
-    private static GearSmithEquipmentCatalog.Entry findEntry(int id)
-    {
-        for (GearSmithEquipmentCatalog.Entry entry : GearSmithEquipmentCatalog.ITEMS)
-        {
-            if (entry.itemId == id)
-            {
-                return entry;
-            }
-        }
-        return null;
-    }
-
     private static double improvement(ItemEquipmentStats from, ItemEquipmentStats to,
                                       GearSmithCombatStyle style)
     {
@@ -874,13 +908,12 @@ public class GearSmithUpgradeEngine
 
     private String name(int itemId)
     {
-        return itemManager.getItemComposition(itemId).getName();
+        return variants.name(itemId);
     }
 
     private ItemEquipmentStats stats(int itemId)
     {
-        ItemStats itemStats = itemManager.getItemStats(itemId);
-        return itemStats == null ? null : itemStats.getEquipment();
+        return variants.stats(itemId);
     }
 
     private static String gp(long amount)

@@ -2,12 +2,16 @@ package com.gearsmith;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
 import net.runelite.client.util.AsyncBufferedImage;
 
+import javax.imageio.ImageIO;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 
@@ -27,6 +31,7 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
 
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 
 import net.runelite.client.game.ItemManager;
@@ -60,6 +65,9 @@ public class GearSmithPlugin extends Plugin
         @Inject
         private ItemManager itemManager;
 
+        @Inject
+        private ConfigManager configManager;
+
         // Plugin state
         private NavigationButton navigationButton;
 
@@ -67,38 +75,41 @@ public class GearSmithPlugin extends Plugin
         private boolean refreshPending;
         private boolean lastBankOpen;
         private boolean waitingForEquipment = true;
+        private static final int PROGRESS_INTERVAL = 10;
+        private int progressTicks;
+        private int dataRetries;
+        private boolean incompleteCatalogData;
+        private GearSmithPlayerProfile lastProfile;
+        private volatile long generation;
+        private volatile Object lifecycle = new Object();
 
-        private volatile AnalysisOptions options =
-                        new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH, true);
-
-        private static final class AnalysisOptions
-        {
-                final long budget;
-                final GearSmithCombatStyle style;
-                final boolean preserveSets;
-
-                AnalysisOptions(long budget, GearSmithCombatStyle style, boolean preserveSets)
-                {
-                        this.budget = budget;
-                        this.style = style;
-                        this.preserveSets = preserveSets;
-                }
-        }
+        private volatile GearSmithPreferences options = GearSmithPreferences.defaults();
 
         // Plugin startup
         @Override
         protected void startUp()
         {
-                options = new AnalysisOptions(Long.MAX_VALUE, GearSmithCombatStyle.SLASH, true);
+                options = GearSmithPreferences.load(configManager);
+                refreshPending = false;
+                lastBankOpen = false;
+                waitingForEquipment = true;
+                progressTicks = 0;
+                dataRetries = 0;
+                incompleteCatalogData = false;
+                lastProfile = null;
+                generation++;
+                final Object session = new Object();
+                lifecycle = session;
 
                 panel = new GearSmithPanel((value, style, preserveSets) ->
                 {
-                        options = new AnalysisOptions(value, style, preserveSets);
+                        if (lifecycle != session) return;
+                        GearSmithPreferences selected = new GearSmithPreferences(value, style, preserveSets);
+                        options = selected;
+                        selected.save(configManager);
 
-                        clientThread.invokeLater(
-                                        this::refreshEquipment
-                        );
-                });
+                        scheduleRefresh();
+                }, options);
 
                 navigationButton = NavigationButton.builder()
                                 .tooltip("GearSmith")
@@ -109,7 +120,7 @@ public class GearSmithPlugin extends Plugin
 
                 clientToolbar.addNavigation(navigationButton);
 
-                clientThread.invokeLater(this::refreshEquipment);
+                scheduleRefresh();
 
                 log.info("GearSmith started successfully.");
         }
@@ -118,7 +129,10 @@ public class GearSmithPlugin extends Plugin
         @Override
         protected void shutDown()
         {
+                lifecycle = new Object();
+                generation++;
                 panel = null;
+                lastProfile = null;
 
                 if (navigationButton != null)
                 {
@@ -133,7 +147,45 @@ public class GearSmithPlugin extends Plugin
         @Subscribe
         public void onGameStateChanged(GameStateChanged event)
         {
-                clientThread.invokeLater(this::refreshEquipment);
+                generation++;
+                lastProfile = null;
+                progressTicks = 0;
+                dataRetries = 0;
+                incompleteCatalogData = false;
+                if (client.getGameState() != GameState.LOGGED_IN)
+                {
+                        clearAccount();
+                }
+                else
+                {
+                        scheduleRefresh();
+                }
+        }
+
+        // Only execute queued work belonging to the current panel and game session.
+        private void scheduleRefresh()
+        {
+                GearSmithPanel target = panel;
+                long requestedGeneration = generation;
+                if (target == null) return;
+                clientThread.invokeLater(() ->
+                {
+                        if (panel == target && generation == requestedGeneration)
+                                refreshEquipment();
+                });
+        }
+
+        private void clearAccount()
+        {
+                refreshPending = false;
+                lastBankOpen = false;
+                waitingForEquipment = true;
+                lastProfile = null;
+                progressTicks = 0;
+                dataRetries = 0;
+                incompleteCatalogData = false;
+                GearSmithPanel target = panel;
+                if (target != null) updatePanel(target, "Waiting for player login...");
         }
 
         // Detect equipped item changes
@@ -160,9 +212,12 @@ public class GearSmithPlugin extends Plugin
         {
                 if (client.getGameState() != GameState.LOGGED_IN)
                 {
-                        refreshPending = false;
-                        lastBankOpen = false;
-                        waitingForEquipment = true;
+                        // Defensive fallback if a state-change notification was missed.
+                        if (!waitingForEquipment || lastProfile != null)
+                        {
+                                generation++;
+                                clearAccount();
+                        }
                         return;
                 }
                 boolean open = bankOpen();
@@ -176,10 +231,47 @@ public class GearSmithPlugin extends Plugin
                         lastBankOpen = open;
                         refreshEquipment();
                 }
+                else if (++progressTicks >= PROGRESS_INTERVAL)
+                {
+                        progressTicks = 0;
+                        // Compare real levels, quest and diary flags. No optimizer on unchanged progress.
+                        if (client.getLocalPlayer() != null)
+                        {
+                                try
+                                {
+                                        GearSmithPlayerProfile current = GearSmithPlayerProfile.capture(client);
+                                        if (!current.sameProgress(lastProfile)) refreshEquipment();
+                                        else if (incompleteCatalogData && dataRetries < 2)
+                                        {
+                                                dataRetries++;
+                                                refreshEquipment();
+                                        }
+                                }
+                                catch (RuntimeException exception)
+                                {
+                                        log.warn("Unable to check GearSmith progression.", exception);
+                                }
+                        }
+                }
         }
 
         // Read equipment and generate recommendations
         private void refreshEquipment()
+        {
+                GearSmithPanel target = panel;
+                try
+                {
+                        analyzeEquipment();
+                }
+                catch (RuntimeException exception)
+                {
+                        log.warn("GearSmith analysis failed.", exception);
+                        if (target != null && panel == target)
+                                updatePanel(target, "Analysis unavailable. Click Analyze to retry.");
+                }
+        }
+
+        private void analyzeEquipment()
         {
                 GearSmithPanel target = panel;
 
@@ -199,6 +291,16 @@ public class GearSmithPlugin extends Plugin
                         return;
                 }
 
+                if (client.getLocalPlayer() == null || client.getLocalPlayer().getName() == null
+                        || client.getLocalPlayer().getName().trim().isEmpty()
+                        || client.getAccountType() == null)
+                {
+                        waitingForEquipment = true;
+                        updatePanel(target, "Waiting for player data...");
+                        return;
+                }
+
+                final long requestGeneration = generation;
                 ItemContainer equipment =
                                 client.getItemContainer(InventoryID.WORN);
 
@@ -214,6 +316,7 @@ public class GearSmithPlugin extends Plugin
                 }
 
                 waitingForEquipment = false;
+                progressTicks = 0;
                 StringBuilder result = new StringBuilder();
 
                 long totalValue = 0;
@@ -367,6 +470,8 @@ public class GearSmithPlugin extends Plugin
                 GearSmithPlayerProfile profile =
                                 GearSmithPlayerProfile.capture(client);
 
+                lastProfile = profile;
+
                 // Initialize account-aware recommendation engine
                 GearSmithUpgradeEngine upgradeEngine =
                                 new GearSmithUpgradeEngine(
@@ -379,7 +484,7 @@ public class GearSmithPlugin extends Plugin
                                 );
 
                 // Generate recommendations across equipment slots
-                AnalysisOptions selected = options;
+                GearSmithPreferences selected = options;
                 GearSmithAnalysis recommendations =
                                 upgradeEngine.analyzeEquipment(
                                                 equipment,
@@ -400,11 +505,12 @@ public class GearSmithPlugin extends Plugin
                 {
                         requestSprite(sprites, goal.itemId);
                 }
+                incompleteCatalogData = upgradeEngine.hasUnavailableCatalogData();
                 String gearText = result.toString();
                 String playerText = profile.toDisplayText();
                 SwingUtilities.invokeLater(() ->
                 {
-                        if (panel == target)
+                        if (panel == target && generation == requestGeneration && options == selected)
                         {
                                 target.setAnalysis(recommendations, sprites, gearText, playerText);
                         }
@@ -439,9 +545,10 @@ public class GearSmithPlugin extends Plugin
                         String equipment,
                         String player)
         {
+                final long statusGeneration = generation;
                 SwingUtilities.invokeLater(() ->
                 {
-                        if (panel == target)
+                        if (panel == target && generation == statusGeneration)
                         {
                                 target.setAnalysis(
                                                 upgrades,
@@ -452,23 +559,47 @@ public class GearSmithPlugin extends Plugin
                 });
         }
 
-        // Create temporary GearSmith anvil icon
+        // Load the bundled GearSmith sidebar icon.
         private BufferedImage createIcon()
         {
-                BufferedImage image = new BufferedImage(
-                                16,
-                                16,
-                                BufferedImage.TYPE_INT_ARGB
-                );
+                try (InputStream stream =
+                                getClass().getResourceAsStream("/com/gearsmith/icon.png"))
+                {
+                        if (stream != null)
+                        {
+                                BufferedImage original = ImageIO.read(stream);
+                                if (original != null)
+                                {
+                                        BufferedImage icon = new BufferedImage(
+                                                        16, 16, BufferedImage.TYPE_INT_ARGB);
+                                        Graphics2D graphics = icon.createGraphics();
+                                        try
+                                        {
+                                                graphics.setRenderingHint(
+                                                                RenderingHints.KEY_INTERPOLATION,
+                                                                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                                                graphics.drawImage(original, 0, 0, 16, 16, null);
+                                        }
+                                        finally
+                                        {
+                                                graphics.dispose();
+                                        }
+                                        return icon;
+                                }
+                        }
+                }
+                catch (IOException exception)
+                {
+                        log.warn("Unable to load GearSmith icon.", exception);
+                }
 
-                Graphics2D graphics = image.createGraphics();
-
+                log.warn("GearSmith icon unavailable. Using fallback.");
+                BufferedImage fallback = new BufferedImage(
+                                16, 16, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D graphics = fallback.createGraphics();
                 try
                 {
-                        graphics.setColor(
-                                        new Color(217, 174, 96)
-                        );
-
+                        graphics.setColor(new Color(217, 174, 96));
                         graphics.fillRect(1, 3, 14, 3);
                         graphics.fillRect(4, 6, 8, 3);
                         graphics.fillRect(6, 9, 4, 4);
@@ -478,7 +609,6 @@ public class GearSmithPlugin extends Plugin
                 {
                         graphics.dispose();
                 }
-
-                return image;
+                return fallback;
         }
 }
