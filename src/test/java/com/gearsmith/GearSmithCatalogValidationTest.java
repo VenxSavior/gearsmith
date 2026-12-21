@@ -49,6 +49,6 @@ public final class GearSmithCatalogValidationTest
         invalid("22269,SHIELD,RANGED,20,true,,20,,,,,WRONG_STYLE,,DEFENCE,10");
         invalid("22269,SHIELD,RANGED,20,true,,20,WESTERN,,,,RANGED,,DEFENCE,10");
         invalid("22269,SHIELD,RANGED,20,true,,20,,,0,,RANGED,,DEFENCE,10");
-        System.out.println("PASS: " + ids.size() + " catalog rows plus malformed-row checks.");
+        org.slf4j.LoggerFactory.getLogger(GearSmithCatalogValidationTest.class).info("PASS: {} catalog rows plus malformed-row checks.", ids.size());
     }
 }
