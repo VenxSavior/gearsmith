@@ -87,7 +87,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v0.16.0-alpha.1");
+        JLabel version = new JLabel("v0.24.0-alpha.1");
         version.setForeground(Color.GRAY);
 
         JLabel styleLabel = new JLabel("Combat style");
@@ -270,10 +270,17 @@ public class GearSmithPanel extends PluginPanel
         JPanel summary = card();
         summary.add(heading("Upgrade plan"));
         summary.add(wrap(analysis.player + " | " + analysis.style, MUTED, 116));
-        summary.add(metric("Budget", analysis.budget == Long.MAX_VALUE ? "Unlimited" : gp(analysis.budget), Color.WHITE));
+        if (analysis.ironman)
+        {
+            summary.add(wrap("Ironman mode • verified owned upgrades", GOLD, 116));
+        }
+        summary.add(metric("Budget", analysis.ironman ? "Owned only" : analysis.budget == Long.MAX_VALUE ? "Unlimited" : gp(analysis.budget), Color.WHITE));
         summary.add(metric("Total cost", gp(analysis.spend), GOLD));
-        summary.add(metric("Remaining", analysis.budget == Long.MAX_VALUE ? "Unlimited" :
-                gp(analysis.budget - analysis.spend), GREEN));
+        if (!analysis.ironman)
+        {
+            summary.add(metric("Remaining", analysis.budget == Long.MAX_VALUE ? "Unlimited" :
+                    gp(analysis.budget - analysis.spend), GREEN));
+        }
         summary.add(metric("Slots improved", Integer.toString(analysis.upgrades.size()), Color.WHITE));
         summary.add(metric("Improvement score", String.format(Locale.US, "%,.1f", analysis.score), Color.WHITE));
         if (!analysis.setProtection.isEmpty())
@@ -293,13 +300,15 @@ public class GearSmithPanel extends PluginPanel
 
         if (analysis.upgrades.isEmpty())
         {
-            addCard(messageCard("No verified eligible upgrades", "Try a different budget or combat style. See other slots for blockers."));
+            addCard(messageCard(analysis.ironman ? "No verified owned upgrades" : "No verified eligible upgrades",
+                    analysis.ironman ? "Open your bank and Analyze; see acquisition goals for unowned gear."
+                            : "Try a different budget or combat style. See other slots for blockers."));
         }
         for (GearSmithAnalysis.Card upgrade : analysis.upgrades)
         {
             JPanel panel = card();
             panel.add(heading(slotName(upgrade.slot.name())));
-            panel.add(wrap(upgrade.bestValue ? "Eligible | Best value" : "Eligible", GREEN, 116));
+            panel.add(wrap(upgrade.bestValue ? (analysis.ironman ? "Eligible | Best owned improvement" : "Eligible | Best value") : "Eligible", GREEN, 116));
             panel.add(Box.createVerticalStrut(4));
             panel.add(itemRow(upgrade.currentId, upgrade.current, "Equipped", MUTED, sprites));
             panel.add(Box.createVerticalStrut(3));
@@ -325,7 +334,7 @@ public class GearSmithPanel extends PluginPanel
 
         if (!analysis.goals.isEmpty())
         {
-            upgradesList.add(heading("Activity goals"));
+            upgradesList.add(heading(analysis.ironman ? "Acquisition goals" : "Activity goals"));
             upgradesList.add(wrap("Not included in this budget plan.", MUTED, 120));
             upgradesList.add(Box.createVerticalStrut(5));
             for (GearSmithAnalysis.Goal goal : analysis.goals)

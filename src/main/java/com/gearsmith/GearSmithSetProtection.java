@@ -24,7 +24,7 @@ final class GearSmithSetProtection
         for (EquipmentInventorySlot slot : new EquipmentInventorySlot[] {
                 EquipmentInventorySlot.HEAD, EquipmentInventorySlot.BODY,
                 EquipmentInventorySlot.LEGS, EquipmentInventorySlot.WEAPON,
-                EquipmentInventorySlot.AMULET, EquipmentInventorySlot.GLOVES })
+                EquipmentInventorySlot.AMULET, EquipmentInventorySlot.GLOVES, EquipmentInventorySlot.BOOTS })
         {
             Item item = equipment.getItem(slot.getSlotIdx());
             if (item != null && item.getId() > 0)
@@ -39,6 +39,15 @@ final class GearSmithSetProtection
         {
             protect("Void Knight", EquipmentInventorySlot.HEAD, EquipmentInventorySlot.BODY,
                     EquipmentInventorySlot.LEGS, EquipmentInventorySlot.GLOVES);
+        }
+        String head = worn.getOrDefault(EquipmentInventorySlot.HEAD, "");
+        if (GearSmithSlayerRewards.isTaskHead(head))
+        {
+            protect("Slayer task headgear (task not checked)", EquipmentInventorySlot.HEAD);
+        }
+        if (is(EquipmentInventorySlot.BOOTS, "boots of stone", "boots of brimstone"))
+        {
+            protect("Karuulm heat-protection boots (location not checked)", EquipmentInventorySlot.BOOTS);
         }
         full("Ahrim's", "ahrim's hood", "ahrim's robetop", "ahrim's robeskirt", "ahrim's staff");
         full("Dharok's", "dharok's helm", "dharok's platebody", "dharok's platelegs", "dharok's greataxe");

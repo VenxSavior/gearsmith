@@ -1,6 +1,6 @@
 package com.gearsmith;
 
-/** Explicit support for standard wooden bows, standard crossbows and the bone crossbow. */
+/** Explicit support for standard wooden and composite bows, standard crossbows and the bone crossbow. */
 final class GearSmithAmmoCompatibility
 {
     static final int PURCHASE_QUANTITY = 100;
@@ -12,10 +12,11 @@ final class GearSmithAmmoCompatibility
         {
             case 841: case 839: return 2;
             case 843: case 845: return 3;
-            case 849: case 847: return 4;
+            case 849: case 847: case 10280: return 4;
             case 853: case 851: return 5;
-            case 857: case 855: return 6;
-            case 861: case 859: return 7;
+            case 857: case 855: case 10282: return 6;
+            case 861: case 859: case 10284: case 6724: case 12788: return 7;
+            case 12424: return 8;
             default: return 0;
         }
     }
@@ -31,6 +32,7 @@ final class GearSmithAmmoCompatibility
             case 890: return 5;
             case 892: return 6;
             case 21326: return 7;
+            case 11212: return 8;
             default: return 0;
         }
     }
@@ -100,7 +102,8 @@ final class GearSmithAmmoCompatibility
         int arrow = arrowTier(id);
         if (arrow > 0)
         {
-            return arrow < 6 || profile.isMembersWorld();
+            return (arrow < 6 || profile.isMembersWorld()) &&
+                    (id != 11212 || profile.getLevel(net.runelite.api.Skill.RANGED) >= 60);
         }
         if (id == 877) return true;
         if (!profile.isMembersWorld()) return false;

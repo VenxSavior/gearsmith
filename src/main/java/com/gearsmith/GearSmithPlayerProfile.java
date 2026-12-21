@@ -25,7 +25,8 @@ public final class GearSmithPlayerProfile
 
     // Free-to-play quests relevant to equipment
     private static final List<Quest> FREE_QUESTS = List.of(
-            Quest.DRAGON_SLAYER_I
+            Quest.DRAGON_SLAYER_I,
+            Quest.BELOW_ICE_MOUNTAIN
     );
 
     // Members quests relevant to equipment progression
@@ -48,7 +49,29 @@ public final class GearSmithPlayerProfile
             Quest.ROVING_ELVES,
             Quest.SONG_OF_THE_ELVES,
             Quest.UNDERGROUND_PASS,
-            Quest.LUNAR_DIPLOMACY
+            Quest.LUNAR_DIPLOMACY,
+            Quest.HORROR_FROM_THE_DEEP,
+            Quest.SECRETS_OF_THE_NORTH,
+            Quest.A_KINGDOM_DIVIDED,
+            Quest.WHAT_LIES_BELOW,
+            Quest.CABIN_FEVER,
+            Quest.PRIEST_IN_PERIL,
+            Quest.REGICIDE,
+            Quest.SLEEPING_GIANTS,
+            Quest.RECRUITMENT_DRIVE,
+            Quest.THE_SLUG_MENACE,
+            Quest.WANTED
+    );
+
+    private static final List<Quest> RFD_RESCUES = List.of(
+            Quest.RECIPE_FOR_DISASTER__MOUNTAIN_DWARF,
+            Quest.RECIPE_FOR_DISASTER__WARTFACE__BENTNOZE,
+            Quest.RECIPE_FOR_DISASTER__PIRATE_PETE,
+            Quest.RECIPE_FOR_DISASTER__LUMBRIDGE_GUIDE,
+            Quest.RECIPE_FOR_DISASTER__EVIL_DAVE,
+            Quest.RECIPE_FOR_DISASTER__SKRACH_UGLOGWEE,
+            Quest.RECIPE_FOR_DISASTER__SIR_AMIK_VARZE,
+            Quest.RECIPE_FOR_DISASTER__KING_AWOWOGEI
     );
 
     private GearSmithPlayerProfile(
@@ -119,6 +142,11 @@ public final class GearSmithPlayerProfile
         // Capture members quests when available
         if (membersWorld)
         {
+            questStates.put(Quest.RECIPE_FOR_DISASTER__ANOTHER_COOKS_QUEST, Quest.RECIPE_FOR_DISASTER__ANOTHER_COOKS_QUEST.getState(client));
+            for (Quest quest : RFD_RESCUES)
+            {
+                questStates.put(quest, quest.getState(client));
+            }
             for (Quest quest : MEMBERS_QUESTS)
             {
                 questStates.put(
@@ -167,6 +195,18 @@ public final class GearSmithPlayerProfile
     public boolean isQuestComplete(Quest quest)
     {
         return getQuestState(quest) == QuestState.FINISHED;
+    }
+
+    public boolean isRfdIntroComplete()
+    {
+        return isQuestComplete(Quest.RECIPE_FOR_DISASTER)
+                || isQuestComplete(Quest.RECIPE_FOR_DISASTER__ANOTHER_COOKS_QUEST);
+    }
+
+    public int getRfdRescues()
+    {
+        if (isQuestComplete(Quest.RECIPE_FOR_DISASTER)) return 8;
+        return (int) RFD_RESCUES.stream().filter(this::isQuestComplete).count();
     }
 
     public GearSmithDiaryProgress getDiaries()
@@ -229,6 +269,14 @@ public final class GearSmithPlayerProfile
         {
             appendQuest(result, quest);
         }
+
+        result.append("\nRECIPE FOR DISASTER PROGRESS\n");
+        if (membersWorld)
+        {
+            result.append("Chest unlocked: ").append(isRfdIntroComplete() ? "Yes" : "Not verified").append("\n");
+            result.append("Guests rescued: ").append(getRfdRescues()).append("/8\n");
+        }
+        else result.append("Not checked on free-to-play worlds\n");
 
         long completed = questStates.values()
                 .stream()
