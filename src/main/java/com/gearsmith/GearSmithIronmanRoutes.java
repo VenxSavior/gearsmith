@@ -78,8 +78,6 @@ final class GearSmithIronmanRoutes
         add(routes, "Elite Treasure Trails reward; item not guaranteed.",12596,23249,19994);
         add(routes, "Purchase from Skulgrimen in Rellekka after The Fremennik Trials; alternatively a Barbarian Assault high gamble.",3749);
         add(routes, "Craft from Hueycoatl hide; Crafting level 76–78 varies by piece. Boss access and drops not guaranteed.",30073,30076,30079,30082);
-        add(routes, "Rare hard, elite or master Treasure Trails reward.",10334,10330,10332,10336);
-        add(routes, "Rare elite or master Treasure Trails reward.",12424);
         add(routes, "Obtain from Nex; drop not guaranteed.",26235);
         add(routes, "Treasure Trails reward; item not guaranteed.",10280,10282,10284);
         add(routes, "Obtain from Dagannoth Supreme; drop not guaranteed.",6724);
@@ -98,7 +96,6 @@ final class GearSmithIronmanRoutes
         add(routes, "Buy from a Slayer master.",4170);
         add(routes, "Obtain from Barrows chest; repair costs may apply.",4710);
         add(routes, "Obtain from Eblis after Desert Treasure I or appropriate monster drops.",4675);
-        add(routes, "Rare hard, elite or master Treasure Trails reward.",10342,10338,10340,10344);
         add(routes, "Buy from Betty in Port Sarim or obtain from dark wizards.",1017);
         add(routes, "Obtain as a dark wizard drop.",581);
         add(routes, "Obtain from monks of Zamorak.",1033,1035);
@@ -173,6 +170,24 @@ final class GearSmithIronmanRoutes
         add(routes, "Craft with cured yak hides; Fremennik Isles access required for Neitiznot tanning.",10822,10824);
         add(routes, "Make on Neitiznot stump during or after Fremennik Isles; check materials and Woodcutting.",10826);
         add(routes, "Obtain during Another Slice of H.A.M. or reclaim from Tegdak after the quest.",11061);
+        add(routes, "Doom of Mokhaiotl drop; upgraded treads consume Cerberus boots and demon tears.",31088,31091,31092,31093,31094,31095,31096,31097);
+        add(routes, "Royal Titans unique drop.",30634);
+        add(routes, "Hunters' crossbow and kebbit spikes; check Hunter shop/Fletching access.",10156,10158,10159);
+        add(routes, "Hunter Guild crafting; obtain antlers and fletch bolts.",28869,28872,28878);
+        add(routes, "Craft from leather or buy from an equipment shop.",1059);
+        add(routes, "Find a wooden shield spawn or buy from a suitable shop.",1171);
+        add(routes, "Medium Treasure Trails reward; not guaranteed.",2579,12598,19997);
+        add(routes, "Skulgrimen in Rellekka after Fremennik Trials; or eligible monster drops.",3753,3755);
+        add(routes, "After Dragon Slayer II, assemble dragon square shield, dragon metal slice and shard; 75 Smithing.",21895);
+        add(routes, "Armoured zombie broken axe drop; repair at an anvil with 70 Smithing. Defender of Varrock access.",28810);
+        add(routes, "Deranged archaeologist drop on Fossil Island.",30895);
+        add(routes, "Fletch from two matching logs; verify Fletching skill and materials.",22254,22257,22260,22263,22266);
+        add(routes, "Turoth drops; Slayer requirements apply to obtaining, not equipping.",34401);
+        add(routes, "Edgeville monastery upstairs (31 Prayer access); trading unavailable for ironmen.",542,544);
+        add(routes, "Craft a silver symbol then bless it; verify blessing NPC/quest access.",1718,1724);
+        add(routes, "Treasure Trails reward; not guaranteed.",20220,20223,20226,20229,20232,20235);
+        add(routes, "Vorkath rare drop; Dragon Slayer II access.",22111);
+        add(routes, "Fortis Colosseum possible reward; combat and wave completion required.",28933,28936,28939);
         return Map.copyOf(routes);
     }
 

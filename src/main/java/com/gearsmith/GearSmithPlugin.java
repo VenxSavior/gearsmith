@@ -101,10 +101,10 @@ public class GearSmithPlugin extends Plugin
                 final Object session = new Object();
                 lifecycle = session;
 
-                panel = new GearSmithPanel((value, style, preserveSets) ->
+                panel = new GearSmithPanel((value, style, preserveSets, nextTier, priority) ->
                 {
                         if (lifecycle != session) return;
-                        GearSmithPreferences selected = new GearSmithPreferences(value, style, preserveSets);
+                        GearSmithPreferences selected = new GearSmithPreferences(value, style, preserveSets, nextTier, priority);
                         options = selected;
                         selected.save(configManager);
 
@@ -490,7 +490,9 @@ public class GearSmithPlugin extends Plugin
                                                 equipment,
                                                 selected.budget,
                                                 selected.style,
-                                                selected.preserveSets
+                                                selected.preserveSets,
+                                                selected.nextTier,
+                                                selected.priority
                                 );
 
                 // Request item sprites on the client thread. Swing mutations

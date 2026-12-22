@@ -67,7 +67,8 @@ public final class GearSmithPlayerProfile
             Quest.THE_GREAT_BRAIN_ROBBERY,
             Quest.BENEATH_CURSED_SANDS,
             Quest.WHILE_GUTHIX_SLEEPS,
-            Quest.THE_LOST_TRIBE
+            Quest.THE_LOST_TRIBE,
+            Quest.MERLINS_CRYSTAL
     );
 
     private static final List<Quest> RFD_RESCUES = List.of(
@@ -81,10 +82,15 @@ public final class GearSmithPlayerProfile
             Quest.RECIPE_FOR_DISASTER__KING_AWOWOGEI
     );
 
+    private final boolean restrictedWorld;
+
+    boolean isRestrictedWorld() { return restrictedWorld; }
+
     private GearSmithPlayerProfile(
             String username,
             String accountType,
             boolean membersWorld,
+            boolean restrictedWorld,
             int totalLevel,
             Map<Skill, Integer> levels,
             Map<Quest, QuestState> questStates,
@@ -93,6 +99,7 @@ public final class GearSmithPlayerProfile
         this.username = username;
         this.accountType = accountType;
         this.membersWorld = membersWorld;
+        this.restrictedWorld = restrictedWorld;
         this.totalLevel = totalLevel;
 
         this.levels = Map.copyOf(levels);
@@ -173,6 +180,7 @@ public final class GearSmithPlayerProfile
                 username,
                 accountType,
                 membersWorld,
+                client.getWorldType().stream().anyMatch(t -> GearSmithRestrictedGear.unsupportedWorld(t.name())),
                 client.getTotalLevel(),
                 levels,
                 questStates,
@@ -184,7 +192,7 @@ public final class GearSmithPlayerProfile
     boolean sameProgress(GearSmithPlayerProfile other)
     {
         return other != null && username.equals(other.username) &&
-                accountType.equals(other.accountType) && membersWorld == other.membersWorld &&
+                accountType.equals(other.accountType) && membersWorld == other.membersWorld && restrictedWorld == other.restrictedWorld &&
                 totalLevel == other.totalLevel && levels.equals(other.levels) &&
                 questStates.equals(other.questStates) && diaries.sameProgress(other.diaries);
     }

@@ -63,6 +63,8 @@ final class GearSmithVariants
 
     String catalogConflict(GearSmithEquipmentCatalog.Entry entry, ItemEquipmentStats equipment)
     {
+        if (GearSmithRestrictedGear.excludedByPolicy(entry.itemId,name(entry.itemId))) return "excluded by Third Age policy";
+        if (GearSmithRestrictedGear.blocked(entry.itemId, name(entry.itemId))) return "restricted or quarantined equipment";
         if (equipment == null) return "stats unavailable";
         if (manager.canonicalize(entry.itemId) != entry.itemId) return "noted or placeholder ID";
         if (equipment.getSlot() != entry.slot.getSlotIdx()) return "equipment slot mismatch";
@@ -77,11 +79,15 @@ final class GearSmithVariants
         return cache.computeIfAbsent(id,this::resolve);
     }
 
-    GearSmithEquipmentCatalog.Entry entry(int id) { return ENTRIES.get(base(id)); }
+    GearSmithEquipmentCatalog.Entry entry(int id) { return id > 0 && !GearSmithRestrictedGear.blocked(id,name(id)) ? ENTRIES.get(base(id)) : null; }
 
     private int resolve(int id)
     {
-        List<Integer> options = GROUPS.get(ItemVariationMapping.map(id));
+        if (GearSmithRestrictedGear.blocked(id,name(id))) return id;
+        // Known dragonstone rune-stat forms. Do not alias dragonstone jewellery,
+        // boots or gauntlets. The exact ID and complete live stats must agree.
+        int dragonstone = id == 24034 ? 1163 : id == 24037 ? 1127 : id == 24040 ? 1079 : -1;
+        List<Integer> options = dragonstone > 0 ? List.of(dragonstone) : GROUPS.get(ItemVariationMapping.map(id));
         if (options == null) return id;
         // Never treat notes or bank placeholders as immediately equippable.
         if (manager.canonicalize(id) != id || (!membersWorld && manager.getItemComposition(id).isMembers())) return id;
@@ -93,7 +99,9 @@ final class GearSmithVariants
             String expected = normalize(name(candidate));
             if ("unknown".equals(expected)) continue;
             boolean permitted = actual.matches(java.util.regex.Pattern.quote(expected)
-                    + " ?\\((?:p\\+?\\+?|kp|or|g|t)\\)");
+                    + " ?\\((?:p\\+?\\+?|kp|or|g|t|h[1-5])\\)");
+            if (!permitted && dragonstone == candidate)
+                permitted = expected.startsWith("rune ") && actual.equals("dragonstone " + expected.substring("rune ".length()));
             if (!permitted && expected.startsWith("rune "))
                 permitted = actual.equals("gilded " + expected.substring(5));
             // Degraded Barrows 100/75/50/25 retain stats; broken 0 never maps.
@@ -103,7 +111,7 @@ final class GearSmithVariants
             if (!permitted && candidate == 4151)
                 permitted = actual.equals("frozen abyssal whip") || actual.equals("volcanic abyssal whip")
                     || actual.equals("abyssal whip (frozen)") || actual.equals("abyssal whip (volcanic)");
-            if (permitted && sameStats(equipped,stats(candidate))) return candidate;
+            if (permitted && !GearSmithRestrictedGear.blocked(candidate,name(candidate)) && sameStats(equipped,stats(candidate))) return candidate;
         }
         return id;
     }
@@ -112,7 +120,7 @@ final class GearSmithVariants
 
     static boolean sameStats(ItemEquipmentStats a, ItemEquipmentStats b)
     {
-        return a != null && b != null && a.getAstab()==b.getAstab() && a.getAslash()==b.getAslash()
+        return a != null && b != null && a.getSlot()==b.getSlot() && a.getAstab()==b.getAstab() && a.getAslash()==b.getAslash()
             && a.getAcrush()==b.getAcrush() && a.getArange()==b.getArange() && a.getAmagic()==b.getAmagic()
             && a.getDstab()==b.getDstab() && a.getDslash()==b.getDslash() && a.getDcrush()==b.getDcrush()
             && a.getDrange()==b.getDrange() && a.getDmagic()==b.getDmagic()

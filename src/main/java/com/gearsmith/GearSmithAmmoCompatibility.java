@@ -42,7 +42,7 @@ final class GearSmithAmmoCompatibility
         switch (id)
         {
             case 837: case 9174: return 1;
-            case 9177: case 8880: return 2;
+            case 9177: case 8880: case 10156: case 28869: return 2;
             case 9179: return 3;
             case 9181: return 4;
             case 9183: return 5;
@@ -56,8 +56,8 @@ final class GearSmithAmmoCompatibility
     {
         switch (id)
         {
-            case 877: case 9236: return 1; // bronze, opal
-            case 9140: case 8882: case 9145: case 9237: case 9238: return 2; // iron, bone, silver, jade, pearl
+            case 877: case 9236: case 10158: case 28872: return 1; // bronze, opal
+            case 10159: case 28878: case 9140: case 8882: case 9145: case 9237: case 9238: return 2; // iron, bone, silver, jade, pearl
             case 9141: case 9239: return 3;
             case 9142: case 9240: case 9241: return 4;
             case 9143: case 9242: case 9243: return 5;
@@ -67,6 +67,26 @@ final class GearSmithAmmoCompatibility
             case 21942: case 21944: case 21946: case 21948: case 21950: return 7;
             default: return 0;
         }
+    }
+
+    static boolean isBlessing(int id)
+    {
+        return id == 20220 || id == 20223 || id == 20226 || id == 20229 || id == 20232 || id == 20235
+                || id == 22941 || id == 22943 || id == 22945 || id == 22947;
+    }
+
+    static boolean isJavelin(int id)
+    {
+        return id >= 825 && id <= 836 || id >= 5642 && id <= 5653
+                || id == 19484 || id == 19486 || id == 19488 || id == 19490
+                || id == 21318 || id == 21320 || id == 21322 || id == 21324;
+    }
+
+    // Advanced weapon compatibility is for readiness only; they do not enter
+    // the ordinary ranged optimizer until speed/multi-hit mechanics are supported.
+    static boolean advancedWeapon(int id)
+    {
+        return id == 11235 || id == 4734 || id == 19478 || id == 19481;
     }
 
     static boolean isCrossbow(int id) { return maxBoltTier(id) > 0; }
@@ -82,6 +102,13 @@ final class GearSmithAmmoCompatibility
 
     static boolean canFire(int weaponId, int ammoId)
     {
+        if (weaponId == 11235) return arrowTier(ammoId) > 0;
+        if (weaponId == 4734) return ammoId == 4740;
+        if (weaponId == 19478 || weaponId == 19481) return isJavelin(ammoId);
+        if (isBlessing(ammoId) || isJavelin(ammoId) || ammoId == 4740) return false;
+        if (weaponId == 10156) return ammoId == 10158 || ammoId == 10159;
+        if (weaponId == 28869) return ammoId == 28872 || ammoId == 28878;
+        if (ammoId == 10158 || ammoId == 10159 || ammoId == 28872 || ammoId == 28878) return false;
         int arrow = arrowTier(ammoId);
         if (arrow > 0)
         {
@@ -98,6 +125,9 @@ final class GearSmithAmmoCompatibility
 
     static boolean canEquipAmmo(int id, GearSmithPlayerProfile profile)
     {
+        if (id == 10158 || id == 10159 || id == 28872 || id == 28878)
+            return profile.isMembersWorld() && profile.getLevel(net.runelite.api.Skill.RANGED) >=
+                (id == 10158 || id == 10159 ? 50 : 66);
         if (!knownAmmo(id)) return false;
         int arrow = arrowTier(id);
         if (arrow > 0)

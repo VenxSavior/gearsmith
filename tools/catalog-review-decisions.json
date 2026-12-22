@@ -1,0 +1,257 @@
+{
+  "schema": 1,
+  "decisions": [
+    {
+      "id": 25865,
+      "fingerprint": "16eca695cc8bbdb37a4fe486e9c2dcf947aaa2110765c70b1c02391b8121ca23",
+      "status": "recognized-readiness",
+      "reason": "Existing name-based charged weapon readiness; not a normal gear purchase."
+    },
+    {
+      "id": 25867,
+      "fingerprint": "094ed07eaf0418e84985db57440e6281bf555204cc7c2d0833e1bb10662e2509",
+      "status": "recognized-readiness",
+      "reason": "Existing name-based charged weapon readiness; not a normal gear purchase."
+    },
+    {
+      "id": 27275,
+      "fingerprint": "8e1eb88592b1ee37a027d7a8437c1f07bba9926979b0f0dd8c08cab86452e5ed",
+      "status": "recognized-readiness",
+      "reason": "Existing name-based charged weapon readiness; not a normal gear purchase."
+    },
+    {
+      "id": 34419,
+      "fingerprint": "4c81d73e3bc8f08af9c396d71b054a7bdb4efb694390c3cbea32647ee2a167a8",
+      "status": "deferred",
+      "reason": "Exact requirements or spell effects not verified; worn/owned advisory only."
+    },
+    {
+      "id": 34425,
+      "fingerprint": "73e25de3a7a87b602598b764fe01555891031355fe707a0fe5227d62f09c88f3",
+      "status": "deferred",
+      "reason": "Exact requirements or spell effects not verified; worn/owned advisory only."
+    },
+    {
+      "id": 34762,
+      "fingerprint": "0e967adb2a406be40205725a1344008208953ffb34cd19fd8470c62fcfb2b1dd",
+      "status": "deferred",
+      "reason": "Exact requirements or spell effects not verified; worn/owned advisory only."
+    },
+    {
+      "id": 33038,
+      "fingerprint": "3e364e567d3f671cfe636111730e15074aee421060fbd7396089ecd0c6a18266",
+      "status": "quarantined",
+      "reason": "Excluded from normal recommendations while mode and identity remain unresolved."
+    },
+    {
+      "id": 33041,
+      "fingerprint": "548a557614d5433fa61222967fa42d45a5ef12ab5344c7a07eaaa6defefbf195",
+      "status": "quarantined",
+      "reason": "Excluded from normal recommendations while mode and identity remain unresolved."
+    },
+    {
+      "id": 33172,
+      "fingerprint": "b44de50aa606d84809a3b66a7ab63c1caa09c0ffc9b15258ff8eca516bf359dc",
+      "status": "quarantined",
+      "reason": "Excluded from normal recommendations while mode and identity remain unresolved."
+    },
+    {
+      "id": 1540,
+      "fingerprint": "264bb76d41b6fad70b42230c5f646284ca2e8be34daa1ae9826d191e81bdbb7b",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 10588,
+      "fingerprint": "88a694b172cc6bec8aa3440fc905272ec1de0da9373602d102ef5a1baaf14b37",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 11128,
+      "fingerprint": "e98ba3fdf0b6e3b05695cd7bf5b1dfb448c6ae52bfd8a9160136ed1289b4821f",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 11133,
+      "fingerprint": "30f26005386b4bf1050d3a2120bba490dc08a922e8a41d9be4784777d88baab5",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 11284,
+      "fingerprint": "9e8eae29c913f8eb8faa159d3b8e9069d6ccda3019c38edb12c5633bc6bab071",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 12018,
+      "fingerprint": "87153366ec63e5344c527593926e7ec037ab359564b2dc5f8d0a5cc0a893d874",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 21634,
+      "fingerprint": "657a657fc67551c2f9258d2d59e9de368ca276b1978ddc05ec7a9ea9f4f889e0",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 22325,
+      "fingerprint": "2171c48b23a6b68db13dc4e07c7cef68bd3e6bc7f97ff3fe7901e546de48c52e",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 23971,
+      "fingerprint": "c2233c39732ca8af17d3c417cf8383baf50fba6f01f62cb9fe93e37008ea7073",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 23975,
+      "fingerprint": "84f4c5fed58c24ae9fd75c1afcf80beafdf9c85b9b14ec6269066ddf104bfc9f",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 23979,
+      "fingerprint": "a44858dcb666600c3462dae63a62263ce4b153f30cbcafd9441f0f0a008277ee",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 24780,
+      "fingerprint": "521c88b86479e171f8af0a07c4145ca01339c1c5f17d02f2ff0906691af36032",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 25434,
+      "fingerprint": "67f56e5116fc018ce0ef7bdc70323050ca66d3b63d7d5284c6e1c624439e5dfd",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 25436,
+      "fingerprint": "c7bcf9a4d9a35c670e9ab945d4ca1bccefbcb91b4d9f19d2c497d4785d89fa50",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 25438,
+      "fingerprint": "469538db5e416b89799ef28b8e1ed32334100f2e250958e5ed114f93892807c0",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 25440,
+      "fingerprint": "839dd8d7e844c5d5d103d2bbaea269ed8a0792aa67950e3f533b303d3d546c53",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 26237,
+      "fingerprint": "8e8fed8206790adac471baac87ba248174a44250ebd317d13e53f0a3a1fef91e",
+      "status": "quarantined",
+      "reason": "Nex beta-only Zaryte bow; no main-game recommendation."
+    },
+    {
+      "id": 27610,
+      "fingerprint": "99bf42ba37894b89d945e97bd221a4d17a6410b135f0584bf10a903f27ff9093",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 28327,
+      "fingerprint": "9f917324de426fdbe8c51a32e87212cd9f699a3357c350ef90ec3f1b5917781a",
+      "status": "recognized-advisory",
+      "reason": "Existing exact-ID advisory or weapon-family readiness; no normal purchase scoring."
+    },
+    {
+      "id": 33601,
+      "fingerprint": "08562e3eae6d9828f7ccd50b4dbdcbbca61359d30b4f3d24a7ab423de8675148",
+      "status": "deferred",
+      "reason": "Seeking broad arrows recognized as special ammunition; exact compatibility unverified."
+    },
+    {
+      "id": 19707,
+      "fingerprint": "374097c4aa506431d06fcffd9cfad8ca1f5d61feaaeae51086aecddcfc78a68f",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID utility advisory; no assumption of equal acquisition cost."
+    },
+    {
+      "id": 24034,
+      "fingerprint": "ef1caff0431f262b909573406065026983cb546ee6491e0325b132bd5d0b4102",
+      "status": "conditional-variant",
+      "reason": "Runtime alias only after exact ID, name, membership and equal full live stats check; no purchase equivalence."
+    },
+    {
+      "id": 24037,
+      "fingerprint": "8eb185941612cd434c18adaf5e5abf07f6af493e567512f91d2054ae67835cf3",
+      "status": "conditional-variant",
+      "reason": "Runtime alias only after exact ID, name, membership and equal full live stats check; no purchase equivalence."
+    },
+    {
+      "id": 24040,
+      "fingerprint": "1e8b8e9ee9e1ff7a9ebae1f8814942a956ca48935de90049cdac0c617c0c6bbe",
+      "status": "conditional-variant",
+      "reason": "Runtime alias only after exact ID, name, membership and equal full live stats check; no purchase equivalence."
+    },
+    {
+      "id": 4041,
+      "fingerprint": "b0d3a8a6b219b52adda7b22c721bf26522fc828f1b70dd4f1f311320ce9cbab6",
+      "status": "quarantined",
+      "reason": "Non-standard or unverified state; no ordinary recommendation."
+    },
+    {
+      "id": 4042,
+      "fingerprint": "606645b25212701e29e93989ffe8a0b0b06e7b3f3ebd163deacf827fb9680199",
+      "status": "quarantined",
+      "reason": "Non-standard or unverified state; no ordinary recommendation."
+    },
+    {
+      "id": 26239,
+      "fingerprint": "0f88f811a2415095e7285f2b62e3564749ccaaad3acc04907e73fc275c258815",
+      "status": "quarantined",
+      "reason": "Non-standard or unverified state; no ordinary recommendation."
+    },
+    {
+      "id": 4081,
+      "fingerprint": "b99bc6f61127b76800df08101dd192eb6a005a83cc64f191b7dfa6a51b82b54f",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    },
+    {
+      "id": 12017,
+      "fingerprint": "c5303395572f2c70700830a115a8e6b478c0c0a69a493fa6fa4ed8a71dbf859c",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    },
+    {
+      "id": 25278,
+      "fingerprint": "deb60f48095257fdea9b4a41254274c9478da0490c5901230d33b1b0e7e7b6bd",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    },
+    {
+      "id": 26782,
+      "fingerprint": "ad1b017f75029b86879b0132a1ba6027e7f979f6757153c72e0b42f77f28db06",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    },
+    {
+      "id": 777,
+      "fingerprint": "66e2af31b3cc33cbb7ca05d8098af2cd6af61e79c5f8e67fe7fd5024006cf6e1",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    },
+    {
+      "id": 21633,
+      "fingerprint": "46d170d002696202068c354f6bb3fd830f4d9766ba9070dff8ad793030e9e60a",
+      "status": "recognized-advisory",
+      "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    }
+  ]
+}

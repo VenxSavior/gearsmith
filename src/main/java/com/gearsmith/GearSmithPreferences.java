@@ -9,13 +9,28 @@ final class GearSmithPreferences
     final long budget;
     final GearSmithCombatStyle style;
     final boolean preserveSets;
+    final boolean nextTier;
+    final GearSmithPriority priority;
 
     GearSmithPreferences(long budget, GearSmithCombatStyle style, boolean preserveSets)
     {
-        if (budget < 0 || style == null) throw new IllegalArgumentException("Invalid preferences");
+        this(budget, style, preserveSets, false);
+    }
+
+    GearSmithPreferences(long budget, GearSmithCombatStyle style, boolean preserveSets, boolean nextTier)
+    {
+        this(budget, style, preserveSets, nextTier, GearSmithPriority.BALANCED);
+    }
+
+    GearSmithPreferences(long budget, GearSmithCombatStyle style, boolean preserveSets, boolean nextTier,
+                         GearSmithPriority priority)
+    {
+        if (budget < 0 || style == null || priority == null) throw new IllegalArgumentException("Invalid preferences");
         this.budget = budget;
         this.style = style;
         this.preserveSets = preserveSets;
+        this.nextTier = nextTier;
+        this.priority = priority;
     }
 
     static GearSmithPreferences defaults()
@@ -29,10 +44,14 @@ final class GearSmithPreferences
         try
         {
             String[] parts = value.split(":", -1);
-            if (parts.length != 4 || !parts[0].equals("1") ||
-                !(parts[3].equals("true") || parts[3].equals("false"))) return defaults();
+            boolean legacy = parts.length == 4 && parts[0].equals("1");
+            boolean current = parts.length == 5 && parts[0].equals("2");
+            boolean v3 = parts.length == 6 && parts[0].equals("3");
+            if ((!legacy && !current && !v3) || !validBoolean(parts[3]) ||
+                    ((current || v3) && !validBoolean(parts[4]))) return defaults();
             return new GearSmithPreferences(Long.parseLong(parts[1]),
-                    GearSmithCombatStyle.valueOf(parts[2]), Boolean.parseBoolean(parts[3]));
+                    GearSmithCombatStyle.valueOf(parts[2]), Boolean.parseBoolean(parts[3]), (current || v3) && Boolean.parseBoolean(parts[4]),
+                    v3 ? GearSmithPriority.valueOf(parts[5]) : GearSmithPriority.BALANCED);
         }
         catch (IllegalArgumentException ex)
         {
@@ -40,7 +59,9 @@ final class GearSmithPreferences
         }
     }
 
-    String encode() { return "1:" + budget + ":" + style.name() + ":" + preserveSets; }
+    private static boolean validBoolean(String value) { return value.equals("true") || value.equals("false"); }
+
+    String encode() { return "3:" + budget + ":" + style.name() + ":" + preserveSets + ":" + nextTier + ":" + priority.name(); }
 
     static GearSmithPreferences load(ConfigManager config)
     {

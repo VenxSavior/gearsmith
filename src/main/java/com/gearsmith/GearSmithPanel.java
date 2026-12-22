@@ -52,12 +52,18 @@ public class GearSmithPanel extends PluginPanel
     @FunctionalInterface
     interface RefreshAction
     {
-        void accept(long budget, GearSmithCombatStyle style, boolean preserveSets);
+        void accept(long budget, GearSmithCombatStyle style, boolean preserveSets, boolean nextTier);
+    }
+
+    @FunctionalInterface
+    interface PriorityRefreshAction
+    {
+        void accept(long budget, GearSmithCombatStyle style, boolean preserveSets, boolean nextTier, GearSmithPriority priority);
     }
 
     public GearSmithPanel(BiConsumer<Long, GearSmithCombatStyle> refreshAction)
     {
-        this((budget, style, preserveSets) -> refreshAction.accept(budget, style));
+        this((budget, style, preserveSets, nextTier) -> refreshAction.accept(budget, style));
     }
 
     GearSmithPanel(RefreshAction refreshAction)
@@ -65,7 +71,29 @@ public class GearSmithPanel extends PluginPanel
         this(refreshAction, GearSmithPreferences.defaults());
     }
 
+    @FunctionalInterface
+    interface LegacyRefreshAction
+    {
+        void accept(long budget, GearSmithCombatStyle style, boolean preserveSets);
+    }
+
+    GearSmithPanel(LegacyRefreshAction refreshAction)
+    {
+        this(refreshAction, GearSmithPreferences.defaults());
+    }
+
+    GearSmithPanel(LegacyRefreshAction refreshAction, GearSmithPreferences initial)
+    {
+        this((budget, style, preserveSets, nextTier) -> refreshAction.accept(budget, style, preserveSets), initial);
+    }
+
     GearSmithPanel(RefreshAction refreshAction, GearSmithPreferences initial)
+    {
+        this((budget, style, preserveSets, nextTier, priority) ->
+                refreshAction.accept(budget, style, preserveSets, nextTier), initial);
+    }
+
+    GearSmithPanel(PriorityRefreshAction refreshAction, GearSmithPreferences initial)
     {
         setLayout(new BorderLayout(0, 8));
 
@@ -92,7 +120,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v1.0.0-rc.1");
+        JLabel version = new JLabel("v1.14.0-beta.2");
         version.setForeground(MUTED);
 
         JLabel styleLabel = new JLabel("Combat style");
@@ -102,6 +130,12 @@ public class GearSmithPanel extends PluginPanel
         styleSelect.setToolTipText("Compare bonuses for your selected combat style.");
         styleSelect.setMaximumSize(new Dimension(
                 Integer.MAX_VALUE, styleSelect.getPreferredSize().height));
+
+        JLabel priorityLabel = new JLabel("Equipment priority");
+        JComboBox<GearSmithPriority> prioritySelect = new JComboBox<>(GearSmithPriority.values());
+        prioritySelect.setSelectedItem(initial.priority);
+        prioritySelect.setMaximumSize(new Dimension(Integer.MAX_VALUE, prioritySelect.getPreferredSize().height));
+        prioritySelect.setToolTipText("Choose which stats improve. Defensive and prayer modes may trade offensive stats away.");
 
         // Budget controls
         JLabel budgetLabel = new JLabel("Total budget (GP)");
@@ -126,6 +160,11 @@ public class GearSmithPanel extends PluginPanel
         preserveSets.setForeground(Color.WHITE);
         preserveSets.setToolTipText("Keep recognized worn set combinations. Turn off to compare raw stats only.");
 
+        JCheckBox nextTier = new JCheckBox("Next tier only", initial.nextTier);
+        nextTier.setOpaque(false);
+        nextTier.setForeground(Color.WHITE);
+        nextTier.setToolTipText("Recommend the nearest eligible higher catalog tier per slot, not the strongest available gear.");
+
         JButton analyzeButton = new JButton("Analyze");
         analyzeButton.setToolTipText("Refresh your account, gear, ownership and estimated prices.");
 
@@ -139,7 +178,7 @@ public class GearSmithPanel extends PluginPanel
                 budgetStatus.setText(budget == Long.MAX_VALUE ? "Unlimited budget" : "Budget applied");
 
                 refreshAction.accept(budget,
-                        (GearSmithCombatStyle) styleSelect.getSelectedItem(), preserveSets.isSelected());
+                        (GearSmithCombatStyle) styleSelect.getSelectedItem(), preserveSets.isSelected(), nextTier.isSelected(), (GearSmithPriority) prioritySelect.getSelectedItem());
             }
             catch (NumberFormatException exception)
             {
@@ -153,46 +192,59 @@ public class GearSmithPanel extends PluginPanel
         );
 
         styleSelect.addActionListener(event -> analyzeButton.doClick());
+        prioritySelect.addActionListener(event -> analyzeButton.doClick());
         preserveSets.addActionListener(event -> analyzeButton.doClick());
+        nextTier.addActionListener(event -> analyzeButton.doClick());
 
         // Align controls
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         version.setAlignmentX(Component.LEFT_ALIGNMENT);
         styleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         styleSelect.setAlignmentX(Component.LEFT_ALIGNMENT);
+        priorityLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        prioritySelect.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetField.setAlignmentX(Component.LEFT_ALIGNMENT);
         budgetStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
         analyzeButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         preserveSets.setAlignmentX(Component.LEFT_ALIGNMENT);
+        nextTier.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         controls.add(title);
         controls.add(version);
         controls.add(Box.createVerticalStrut(6));
         controls.add(styleLabel);
         controls.add(styleSelect);
+        controls.add(priorityLabel);
+        controls.add(prioritySelect);
         controls.add(Box.createVerticalStrut(4));
         controls.add(budgetLabel);
         controls.add(budgetField);
         controls.add(budgetStatus);
         controls.add(Box.createVerticalStrut(4));
         controls.add(preserveSets);
+        controls.add(nextTier);
         JPanel buttons = new JPanel(new java.awt.GridLayout(1, 2, 4, 0));
         buttons.setOpaque(false);
         buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
         JButton reset = new JButton("Reset");
-        reset.setToolTipText("Restore unlimited budget, Slash and set protection.");
+        reset.setToolTipText("Restore unlimited budget, Slash, balanced priority, set protection and best available mode.");
         // Suppress intermediate callbacks when resetting the form.
         reset.addActionListener(event -> {
             java.awt.event.ActionListener[] styleListeners = styleSelect.getActionListeners();
+            java.awt.event.ActionListener[] priorityListeners = prioritySelect.getActionListeners();
+            for (java.awt.event.ActionListener l : priorityListeners) prioritySelect.removeActionListener(l);
             java.awt.event.ActionListener[] setListeners = preserveSets.getActionListeners();
             for (java.awt.event.ActionListener l : styleListeners) styleSelect.removeActionListener(l);
             for (java.awt.event.ActionListener l : setListeners) preserveSets.removeActionListener(l);
             styleSelect.setSelectedItem(GearSmithCombatStyle.SLASH);
+            prioritySelect.setSelectedItem(GearSmithPriority.BALANCED);
             preserveSets.setSelected(true);
+            nextTier.setSelected(false);
             budgetField.setText("");
             for (java.awt.event.ActionListener l : styleListeners) styleSelect.addActionListener(l);
             for (java.awt.event.ActionListener l : setListeners) preserveSets.addActionListener(l);
+            for (java.awt.event.ActionListener l : priorityListeners) prioritySelect.addActionListener(l);
             analyzeButton.doClick();
         });
         buttons.add(analyzeButton);
@@ -289,6 +341,7 @@ public class GearSmithPanel extends PluginPanel
 
         JPanel summary = card();
         summary.add(heading("Upgrade plan"));
+        summary.add(wrap(analysis.nextTier ? "Next tier only" : "Best available", GOLD, 116));
         summary.add(wrap(analysis.player + " | " + analysis.style, MUTED, 116));
         if (analysis.ironman)
         {

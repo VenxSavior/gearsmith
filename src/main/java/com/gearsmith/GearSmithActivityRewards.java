@@ -21,6 +21,14 @@ final class GearSmithActivityRewards
     }
 
     static final Map<Integer, Goal> GOALS = Map.ofEntries(
+        Map.entry(1052, new Goal(10, "Legends Guild shop: 675 GP after Legends' Quest; acquisition not assumed.")),
+        Map.entry(6106, new Goal(10, "Curse of the Empty Lord: obtain ghostly gear using a ring of visibility and ghostspeak amulet; acquisition not verified.")),
+        Map.entry(6107, new Goal(10, "Curse of the Empty Lord: obtain ghostly gear using a ring of visibility and ghostspeak amulet; acquisition not verified.")),
+        Map.entry(6108, new Goal(10, "Curse of the Empty Lord: obtain ghostly gear using a ring of visibility and ghostspeak amulet; acquisition not verified.")),
+        Map.entry(6109, new Goal(10, "Curse of the Empty Lord: obtain ghostly gear using a ring of visibility and ghostspeak amulet; acquisition not verified.")),
+        Map.entry(6110, new Goal(10, "Curse of the Empty Lord: obtain ghostly gear using a ring of visibility and ghostspeak amulet; acquisition not verified.")),
+        Map.entry(6111, new Goal(10, "Curse of the Empty Lord: obtain ghostly gear using a ring of visibility and ghostspeak amulet; acquisition not verified.")),
+        Map.entry(35, new Goal(10, "Merlin's Crystal: obtain from Lady of the Lake; reclaim cost not estimated.")),
         Map.entry(23987, new Goal(20, "Crystal halberd: complete Hard Western Provinces diary; obtain/charge a crystal weapon seed at a suitable vendor or singing bowl. Costs and charges not checked.")),
         Map.entry(10887, new Goal(15, "The Great Brain Robbery: defeat Barrelchest and pay Smith to repair the anchor. Reclaim costs not included.")),
         Map.entry(10581, new Goal(10, "Contact!: obtain the keris from Giant Scarab; reclaim from Osman/Selim if necessary.")),

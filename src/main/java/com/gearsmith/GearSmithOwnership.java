@@ -75,6 +75,11 @@ final class GearSmithOwnership
         return Map.copyOf(result);
     }
 
+    long exactQuantity(int id)
+    {
+        return inventory.getOrDefault(id,0L)+bank.getOrDefault(id,0L)+worn.getOrDefault(id,0L);
+    }
+
     String source(int id, int amount)
     {
         long i = inventory.getOrDefault(id, 0L);
