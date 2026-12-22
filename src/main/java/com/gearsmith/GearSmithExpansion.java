@@ -9,6 +9,7 @@ final class GearSmithExpansion
 {
     private GearSmithExpansion() {}
     private static final Map<Integer,String> WEAPONS=Map.ofEntries(
+        Map.entry(9176,"Blurite crossbow: 16 Ranged; bronze or blurite bolts. Craft after The Knight's Sword; manual acquisition and ammo comparison."),
         Map.entry(2415,"Saradomin staff: god spell and special requirements; compare manually."),
         Map.entry(2416,"Guthix staff: god spell and special requirements; compare manually."),
         Map.entry(2417,"Zamorak staff: god spell and special requirements; compare manually."),
@@ -45,7 +46,7 @@ final class GearSmithExpansion
         Map.entry(22325,"Scythe of Vitur: charged multi-hit two-handed weapon; see combat readiness.")
     );
     private static final Set<Integer> DARTS=Set.of(806,807,808,809,810,811,25849,11230,800,801,802,803,804,805,20849,864,863,865,869,866,867,868,22804);
-    private static final Set<Integer> EXTRA_AMMO=Set.of(28991,34684,34690,34696,34702,34708,
+    private static final Set<Integer> EXTRA_AMMO=Set.of(9139,9286,9293,9300,28991,34684,34690,34696,34702,34708,
             33553,33559,33565,33571,33577,33583,33589,33595);
     static boolean advisory(int id)
     {

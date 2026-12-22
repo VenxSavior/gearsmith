@@ -3,6 +3,7 @@ import argparse
 import csv
 import datetime
 import json
+import hashlib
 import re
 from pathlib import Path
 import sys
@@ -118,6 +119,8 @@ def main(argv=None):
         write_csv(a.out/"missing-equipment.csv",["id","name","slot","priority","wiki_mapping","members",*BONUSES],missing)
         write_csv(a.out/"catalog-conflicts.csv",["id","issue","detail"],issues)
         summary={"generated_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                 "catalog_sha256":hashlib.sha256(a.catalog.read_bytes()).hexdigest(),
+                 "missing_csv_sha256":hashlib.sha256((a.out/"missing-equipment.csv").read_bytes()).hexdigest(),
                  "catalog_ids":len(rows),"source_equipment_ids":source_count,
                  "missing_ids_for_review":len(missing),
                  "intentionally_excluded_ids":sum(excluded_by_policy(x["id"],x["name"]) for x in missing),

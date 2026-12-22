@@ -47,6 +47,7 @@ final class GearSmithActivityRewards
         Map.entry(11770, new Goal(15, "Obtain the Seers ring and imbue it via Nightmare Zone, Soul Wars or an imbue scroll. Base ring and imbuing costs not included.")),
         Map.entry(12691, new Goal(15, "Obtain the Tyrannical ring and imbue it via Nightmare Zone, Soul Wars or an imbue scroll. Base ring and imbuing costs not included.")),
         Map.entry(12692, new Goal(15, "Obtain the Treasonous ring and imbue it via Nightmare Zone, Soul Wars or an imbue scroll. Base ring and imbuing costs not included.")),
+        Map.entry(13202, new Goal(15, "Obtain a Ring of the gods and a holy wrench, then imbue using Nightmare Zone, Soul Wars or an imbue scroll. Component and point costs not included.")),
         Map.entry(19710, new Goal(15, "Obtain the Ring of suffering and imbue it via Nightmare Zone, Soul Wars or an imbue scroll. Base ring and imbuing costs not included.")),
         Map.entry(22981, new Goal(15, "Use hydra leather on the machinery in the Lithkren Vault after Dragon Slayer II. Leather cost not included.")),
         Map.entry(27624, new Goal(15, "Bring an ancient staff and the ancient icon from Phantom Muspah to Eblis. Staff cost not included.")),

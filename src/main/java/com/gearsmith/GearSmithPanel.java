@@ -120,7 +120,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v1.14.0-beta.2");
+        JLabel version = new JLabel("v1.15.0-beta.1");
         version.setForeground(MUTED);
 
         JLabel styleLabel = new JLabel("Combat style");

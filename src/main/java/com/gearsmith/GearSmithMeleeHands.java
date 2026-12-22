@@ -19,7 +19,8 @@ final class GearSmithMeleeHands
 
     static boolean isTwoHanded(int id, ItemEquipmentStats s)
     {
-        return TWO_HANDED.contains(id) || (s != null && s.isTwoHanded());
+        return TWO_HANDED.contains(id) || GearSmithAmmoCompatibility.maxArrowTier(id) > 0
+                || GearSmithAmmoCompatibility.advancedWeapon(id) || (s != null && s.isTwoHanded());
     }
 
     static ItemEquipmentStats combine(ItemEquipmentStats weapon, ItemEquipmentStats offhand)

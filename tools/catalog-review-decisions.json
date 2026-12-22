@@ -20,18 +20,6 @@
       "reason": "Existing name-based charged weapon readiness; not a normal gear purchase."
     },
     {
-      "id": 34419,
-      "fingerprint": "4c81d73e3bc8f08af9c396d71b054a7bdb4efb694390c3cbea32647ee2a167a8",
-      "status": "deferred",
-      "reason": "Exact requirements or spell effects not verified; worn/owned advisory only."
-    },
-    {
-      "id": 34425,
-      "fingerprint": "73e25de3a7a87b602598b764fe01555891031355fe707a0fe5227d62f09c88f3",
-      "status": "deferred",
-      "reason": "Exact requirements or spell effects not verified; worn/owned advisory only."
-    },
-    {
       "id": 34762,
       "fingerprint": "0e967adb2a406be40205725a1344008208953ffb34cd19fd8470c62fcfb2b1dd",
       "status": "deferred",
@@ -252,6 +240,102 @@
       "fingerprint": "46d170d002696202068c354f6bb3fd830f4d9766ba9070dff8ad793030e9e60a",
       "status": "recognized-advisory",
       "reason": "Exact-ID specialist advisory; no passive-effect scoring."
+    },
+    {
+      "id": 2550,
+      "fingerprint": "981b40e25ebba2e20c04338029a37134966941f1da2e0417901cdf0223b5698b",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 9139,
+      "fingerprint": "a779041d0cbc2cea2883384514b88bd53b680bcbd3dcd6eba60d26076160eb6f",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 9176,
+      "fingerprint": "ba553cb499a497bab7b3e5629951ac0646b30a04914a3965c410a17a295c9ed8",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 9286,
+      "fingerprint": "2207276ea864d267fdeeb0a717c101218819108358ac7fdf6703bc9dcddffd97",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 9293,
+      "fingerprint": "0e495375718f4be0f1c10c7013f7894048989c22f33e005a21639a353823957b",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 9300,
+      "fingerprint": "b204155801ea04f51df1161c970d3f1548cad33482e11fc3355623e8a0b16daf",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 12851,
+      "fingerprint": "1d8fce1731c8c280a7e977803ac0ab1f735286d5623fd5c1dc5abdd844da3c4e",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 12853,
+      "fingerprint": "0cdea1319cc12924ca755c5a031ec10c513d8f4bf04dc027ade57bb9ea7f64b7",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 20655,
+      "fingerprint": "b4c849c92ee1b618621e721527491327524eec43c56343a98b0bcee2cdbefb98",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 20657,
+      "fingerprint": "59912f910d481346e7dc0fe06be928606208ae6cf170b105e262448523855224",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 25246,
+      "fingerprint": "3e9a34540d2a6fa8602d2a2d3d00c9902ae5af9ad415723a762cd320030d5de2",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 25248,
+      "fingerprint": "ece4a66e4f0c7fc726fcb6ee218502a7197d8b18d23a39069f0374c382338afc",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 25252,
+      "fingerprint": "5e687bdc28724fbd4ce6bb734134e1b759f7bc5ad9ba5fd212373ae98eb1d832",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 26761,
+      "fingerprint": "6effbb018c2bc13f5d4cb7d8b2f63d27553623c0b2416b3fabd3f653760a657a",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 26762,
+      "fingerprint": "f89d08cfb3b7374d7f1e8541539ccc3fc75679dd13e62153f2ca3f6486f1bd71",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
+    },
+    {
+      "id": 26764,
+      "fingerprint": "f677937be05d07925dbf9e3db1994e0c4be766b34bcf75cfe931422155f58eb3",
+      "status": "recognized-advisory",
+      "reason": "Exact ID recognized as contextual equipment or ammunition; passive effects and acquisition excluded from automatic scoring."
     }
   ]
 }

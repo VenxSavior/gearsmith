@@ -185,9 +185,8 @@ public class GearSmithUpgradeEngine
         boolean rangedWeapon = hasWeapon && wornWeapon != null &&
                 GearSmithAmmoCompatibility.maxAmmoTier(weaponId) > 0;
         boolean usableRangedWeapon = rangedWeapon &&
-                profile.getLevel(wornWeapon.requiredSkill) >= wornWeapon.requiredLevel &&
-                (!wornWeapon.members || profile.isMembersWorld()) &&
-                (wornWeapon.secondarySkill == null || profile.getLevel(wornWeapon.secondarySkill) >= wornWeapon.secondaryLevel);
+                equipBlockers(wornWeapon, weaponId).isEmpty() &&
+                variants.catalogConflict(wornWeapon, wornWeaponStats) == null;
         boolean preserveAmmo = hasAmmo && (GearSmithAmmoCompatibility.preserveAmmo(ammoId) || GearSmithExpansion.specialAmmo(ammoId));
         boolean blessingSafe = priority == GearSmithPriority.PRAYER
                 && (!hasAmmo || GearSmithAmmoCompatibility.isBlessing(ammoId))
@@ -203,9 +202,11 @@ public class GearSmithUpgradeEngine
         // With no ranged weapon equipped, defer shield recommendations until
         // an eligible crossbow is actually equipped.
         boolean shieldSafe = style == GearSmithCombatStyle.RANGED
-                ? crossbow && usableRangedWeapon
-                : specialMagic ? magic.offhandSafe(weaponId)
-                : (!hasWeapon || (!wornTwoHanded && !selfAmmo && magicKind == null && wornWeapon != null &&
+                ? crossbow && usableRangedWeapon && !wornTwoHanded
+                : specialMagic ? !wornTwoHanded && magic.offhandSafe(weaponId)
+                : (!hasWeapon || (!wornTwoHanded && !selfAmmo && magicKind == null && matchingWeapon &&
+                        wornWeapon != null && variants.catalogConflict(wornWeapon, wornWeaponStats) == null &&
+                        equipBlockers(wornWeapon, weaponId).isEmpty() &&
                         GearSmithAmmoCompatibility.maxArrowTier(weaponId) == 0));
         String emptyFamily = hasAmmo && (ammoId == 10158 || ammoId == 10159) ? "HUNTER_CROSSBOW" :
                 hasAmmo && (ammoId == 28872 || ammoId == 28878) ? "SUNLIGHT_CROSSBOW" :
@@ -347,7 +348,7 @@ public class GearSmithUpgradeEngine
                     entry.slot == EquipmentInventorySlot.AMMO && hasAmmo && !ammoUsable && !GearSmithAmmoCompatibility.isBlessing(entry.itemId) && !GearSmithAmmoCompatibility.isBlessing(ammoId),
                     shield, offhandStats, weaponId, priority);
 
-            if (upgrade != null && !(upgrade.removesShield && preserveSets && GearSmithV17Gear.protects(shield)))
+            if (upgrade != null && !(upgrade.removesShield && preserveSets && (GearSmithV17Gear.protects(shield) || sets.protects(EquipmentInventorySlot.SHIELD))))
             {
                 // Unseen activity rewards never enter the affordable pool.
                 Map<EquipmentInventorySlot, List<Upgrade>> destination =
@@ -744,7 +745,7 @@ public class GearSmithUpgradeEngine
             return null;
         }
 
-        boolean twoHanded = style.isMelee() && entry.slot == EquipmentInventorySlot.WEAPON
+        boolean twoHanded = entry.slot == EquipmentInventorySlot.WEAPON
                 && GearSmithMeleeHands.isTwoHanded(entry.itemId, candidate);
         boolean removesShield = twoHanded && shield != null && shield.getId() > 0;
         if (removesShield)
@@ -763,111 +764,12 @@ public class GearSmithUpgradeEngine
                     + candidate.getDcrush() - current.getDcrush()) / 3.0;
             gain += Math.min(0, defence);
         }
-        if (gain <= 0)
+        if (!Double.isFinite(gain) || gain <= 0)
         {
             return null;
         }
 
-        List<String> missing = new ArrayList<>();
-
-        checkSkill(missing, entry.requiredSkill, entry.requiredLevel);
-        checkSkill(missing, entry.secondarySkill, entry.secondaryLevel);
-        if (GearSmithAvernic.isTreads(entry.itemId))
-        {
-            checkSkill(missing, net.runelite.api.Skill.MAGIC, 80);
-            checkSkill(missing, net.runelite.api.Skill.RANGED, 80);
-        }
-        // Full Barbarian Training is a conservative unlock. For partial training,
-        // a currently wielded hasta/lance proves Smithing; mere bank ownership does not.
-        if (GearSmithSpecialistGear.barbarianSmithingRequired(entry.itemId) &&
-                !GearSmithSpecialistGear.barbarianSmithingRequired(wornWeaponId) &&
-                !profile.isQuestComplete(net.runelite.api.Quest.BARBARIAN_TRAINING))
-            missing.add("Barbarian Smithing (finish Barbarian Training or wield a hasta/lance to confirm partial training)");
-
-        // Culinaromancer chest stock depends on the number rescued, not
-        // which specific guests are completed. Do not infer Daero training.
-        if (entry.itemId >= 7453 && entry.itemId <= 7461)
-        {
-            int requiredRescues = entry.itemId - 7453;
-            if (!profile.isRfdIntroComplete())
-                missing.add("Recipe for Disaster introduction (unlock chest)");
-            if (profile.getRfdRescues() < requiredRescues)
-                missing.add("Rescue " + requiredRescues + " RFD guests (current: "
-                        + profile.getRfdRescues() + "/8)");
-            if (entry.itemId >= 7460 && !profile.isQuestComplete(net.runelite.api.Quest.RECIPE_FOR_DISASTER))
-                missing.add("Daero training not checked; full Recipe for Disaster is the conservative equip unlock");
-        }
-
-        // Crystal halberd requires Agility in addition to Attack and Strength.
-        if (entry.itemId == 23987)
-        {
-            checkSkill(missing, net.runelite.api.Skill.AGILITY, 50);
-            if (!profile.getDiaries().isRewardClaimed(GearSmithDiaryProgress.Region.WESTERN,
-                    GearSmithDiaryProgress.Tier.HARD))
-                missing.add("Western Provinces hard diary (completed and reward claimed to verify)");
-        }
-
-        // Spirit shields and ancient sceptres have three independent equip requirements.
-        if (entry.itemId == 25985 || entry.itemId == 27251)
-        {
-            checkSkill(missing, net.runelite.api.Skill.PRAYER, 80);
-        }
-
-        if (entry.itemId == 22951)
-        {
-            checkSkill(missing, net.runelite.api.Skill.RANGED, 70);
-            checkSkill(missing, net.runelite.api.Skill.SLAYER, 44);
-        }
-
-        if (entry.itemId == 12825 || entry.itemId == 12821)
-        {
-            checkSkill(missing, net.runelite.api.Skill.PRAYER, 70);
-        }
-        if (entry.itemId == 27624 || entry.itemId == 28260 || entry.itemId == 28262 ||
-                entry.itemId == 28264 || entry.itemId == 28266)
-        {
-            checkSkill(missing, net.runelite.api.Skill.STRENGTH, 60);
-        }
-
-        if (entry.members && !profile.isMembersWorld())
-        {
-            missing.add("Members world");
-        }
-
-        if (entry.requiredQuest != null)
-        {
-            QuestState state = profile.getQuestState(entry.requiredQuest);
-            if (state == null)
-            {
-                missing.add(entry.requiredQuest.getName() + " (not checked)");
-            }
-            else if (state != QuestState.FINISHED)
-            {
-                missing.add(entry.requiredQuest == net.runelite.api.Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE
-                        ? "Desert Treasure II completion (individual boss kill not tracked)"
-                        : entry.requiredQuest.getName());
-            }
-        }
-
-        if (entry.isDiaryReward())
-        {
-            GearSmithDiaryProgress.RewardState state = profile.getDiaries()
-                    .getState(entry.diaryRegion, entry.diaryTier);
-
-            if (state == GearSmithDiaryProgress.RewardState.UNKNOWN)
-            {
-                missing.add(diaryLabel(entry) + " reward (not checked)");
-            }
-            else if (state == GearSmithDiaryProgress.RewardState.NOT_CLAIMED)
-            {
-                missing.add("Complete and claim " + diaryLabel(entry) + " reward");
-            }
-        }
-
-        if (entry.itemId == 22109 && !profile.isQuestComplete(net.runelite.api.Quest.ANIMAL_MAGNETISM))
-        {
-            missing.add("Animal Magnetism");
-        }
+        List<String> missing = equipBlockers(entry, wornWeaponId);
 
         boolean ironman = GearSmithIronmanRoutes.isIronman(profile);
         long price = entry.fixedCost == null
@@ -988,6 +890,112 @@ public class GearSmithUpgradeEngine
                 + entry.diaryTier.name() + " diary";
     }
 
+    private List<String> equipBlockers(GearSmithEquipmentCatalog.Entry entry, int wornWeaponId)
+    {
+        List<String> missing = new ArrayList<>();
+
+        checkSkill(missing, entry.requiredSkill, entry.requiredLevel);
+        checkSkill(missing, entry.secondarySkill, entry.secondaryLevel);
+        if (GearSmithAvernic.isTreads(entry.itemId))
+        {
+            checkSkill(missing, net.runelite.api.Skill.MAGIC, 80);
+            checkSkill(missing, net.runelite.api.Skill.RANGED, 80);
+        }
+        // Full Barbarian Training is a conservative unlock. For partial training,
+        // a currently wielded hasta/lance proves Smithing; mere bank ownership does not.
+        if (GearSmithSpecialistGear.barbarianSmithingRequired(entry.itemId) &&
+                !GearSmithSpecialistGear.barbarianSmithingRequired(wornWeaponId) &&
+                !profile.isQuestComplete(net.runelite.api.Quest.BARBARIAN_TRAINING))
+            missing.add("Barbarian Smithing (finish Barbarian Training or wield a hasta/lance to confirm partial training)");
+
+        // Culinaromancer chest stock depends on the number rescued, not
+        // which specific guests are completed. Do not infer Daero training.
+        if (entry.itemId >= 7453 && entry.itemId <= 7461)
+        {
+            int requiredRescues = entry.itemId - 7453;
+            if (!profile.isRfdIntroComplete())
+                missing.add("Recipe for Disaster introduction (unlock chest)");
+            if (profile.getRfdRescues() < requiredRescues)
+                missing.add("Rescue " + requiredRescues + " RFD guests (current: "
+                        + profile.getRfdRescues() + "/8)");
+            if (entry.itemId >= 7460 && !profile.isQuestComplete(net.runelite.api.Quest.RECIPE_FOR_DISASTER))
+                missing.add("Daero training not checked; full Recipe for Disaster is the conservative equip unlock");
+        }
+
+        // Crystal halberd requires Agility in addition to Attack and Strength.
+        if (entry.itemId == 23987)
+        {
+            checkSkill(missing, net.runelite.api.Skill.AGILITY, 50);
+            if (!profile.getDiaries().isRewardClaimed(GearSmithDiaryProgress.Region.WESTERN,
+                    GearSmithDiaryProgress.Tier.HARD))
+                missing.add("Western Provinces hard diary (completed and reward claimed to verify)");
+        }
+
+        // Spirit shields and ancient sceptres have three independent equip requirements.
+        if (entry.itemId == 25985 || entry.itemId == 27251)
+        {
+            checkSkill(missing, net.runelite.api.Skill.PRAYER, 80);
+        }
+
+        if (entry.itemId == 22951)
+        {
+            checkSkill(missing, net.runelite.api.Skill.RANGED, 70);
+            checkSkill(missing, net.runelite.api.Skill.SLAYER, 44);
+        }
+
+        if (entry.itemId == 12825 || entry.itemId == 12821)
+        {
+            checkSkill(missing, net.runelite.api.Skill.PRAYER, 70);
+        }
+        if (entry.itemId == 27624 || entry.itemId == 28260 || entry.itemId == 28262 ||
+                entry.itemId == 28264 || entry.itemId == 28266)
+        {
+            checkSkill(missing, net.runelite.api.Skill.STRENGTH, 60);
+        }
+
+        if (entry.members && !profile.isMembersWorld())
+        {
+            missing.add("Members world");
+        }
+
+        if (entry.requiredQuest != null)
+        {
+            QuestState state = profile.getQuestState(entry.requiredQuest);
+            if (state == null)
+            {
+                missing.add(entry.requiredQuest.getName() + " (not checked)");
+            }
+            else if (state != QuestState.FINISHED)
+            {
+                missing.add(entry.requiredQuest == net.runelite.api.Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE
+                        ? "Desert Treasure II completion (individual boss kill not tracked)"
+                        : entry.requiredQuest.getName());
+            }
+        }
+
+        if (entry.isDiaryReward())
+        {
+            GearSmithDiaryProgress.RewardState state = profile.getDiaries()
+                    .getState(entry.diaryRegion, entry.diaryTier);
+
+            if (state == GearSmithDiaryProgress.RewardState.UNKNOWN)
+            {
+                missing.add(diaryLabel(entry) + " reward (not checked)");
+            }
+            else if (state == GearSmithDiaryProgress.RewardState.NOT_CLAIMED)
+            {
+                missing.add("Complete and claim " + diaryLabel(entry) + " reward");
+            }
+        }
+
+        if (entry.itemId == 22109 && !profile.isQuestComplete(net.runelite.api.Quest.ANIMAL_MAGNETISM))
+        {
+            missing.add("Animal Magnetism");
+        }
+
+        return missing;
+    }
+
     private void checkSkill(List<String> missing, net.runelite.api.Skill skill, int required)
     {
         if (skill == null)
@@ -1006,7 +1014,7 @@ public class GearSmithUpgradeEngine
         }
     }
 
-    private static double improvement(ItemEquipmentStats from, ItemEquipmentStats to,
+    static double improvement(ItemEquipmentStats from, ItemEquipmentStats to,
                                       GearSmithCombatStyle style)
     {
         int attack = style.attack(to) - style.attack(from);
@@ -1015,31 +1023,30 @@ public class GearSmithUpgradeEngine
         int slashDef = to.getDslash() - from.getDslash();
         int crushDef = to.getDcrush() - from.getDcrush();
 
-        if (attack < 0 || power < 0)
+        if (attack < 0 || power < 0 || !Double.isFinite(power))
         {
             return -1;
+        }
+
+        int magicDef = to.getDmagic() - from.getDmagic();
+        int rangedDef = to.getDrange() - from.getDrange();
+        if (attack + power == 0)
+        {
+            if (Math.min(Math.min(stabDef, slashDef), Math.min(crushDef, Math.min(magicDef, rangedDef))) < 0)
+                return -1;
+            return (stabDef + slashDef + crushDef + magicDef + rangedDef) / 5.0;
         }
 
         if (style.isMelee())
         {
-            // Higher offensive bonuses can justify losing some defence
-            // (e.g. Fury -> Torture); for defence-only changes remain strict.
-            if (attack + power == 0 && (stabDef < 0 || slashDef < 0 || crushDef < 0))
-            {
-                return -1;
-            }
+            // Offensive changes can justify losing some defence.
             return attack + power + Math.max(0, (stabDef + slashDef + crushDef) / 3.0);
         }
 
         // Offensive accuracy and power are the priority in ranged/magic.
-        // An offensive improvement may trade away defence; a defence-only
-        // improvement must not reduce melee or selected-style defence.
+        // An offensive improvement may trade away defence. Defence-only
+        // changes above use all five defensive bonuses.
         int defence = style.styleDefence(to) - style.styleDefence(from);
-        if (attack + power == 0 &&
-                (stabDef < 0 || slashDef < 0 || crushDef < 0 || defence < 0))
-        {
-            return -1;
-        }
         return attack + power + Math.max(0, defence) * 0.25;
     }
 

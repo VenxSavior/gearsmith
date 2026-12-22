@@ -35,17 +35,32 @@ final class GearSmithV17Gear
         Map.entry(28327,"Ring of shadows: verify exact state; teleport/reclaim requirements."),
         Map.entry(28329,"Ring of shadows: Desert Treasure II reward; teleport charges."),
         Map.entry(28945,"Echo boots: 75 Defence; guardian boots and echo crystal; recoil charges."),
+        Map.entry(2550,"Ring of recoil: recoil damage and remaining charges are not scored."),
+        Map.entry(12851,"Amulet of the Damned (full): Barrows set interaction and degradation."),
+        Map.entry(12853,"Amulet of the Damned: Barrows set interaction; preserve remaining charge state."),
+        Map.entry(19550,"Ring of suffering: optional recoil effect; charges not scored."),
+        Map.entry(19710,"Ring of suffering (i): optional recoil effect; imbue and charge state not inferred."),
+        Map.entry(20655,"Ring of suffering (r): recoil charges not scored."),
+        Map.entry(20657,"Ring of suffering (ri): recoil charges and imbue not scored."),
+        Map.entry(25246,"Ring of suffering (i): preserve exact imbue state."),
+        Map.entry(25248,"Ring of suffering (ri): preserve exact imbue and recoil state."),
+        Map.entry(26761,"Ring of suffering (i): preserve exact imbue state."),
+        Map.entry(26762,"Ring of suffering (ri): preserve exact imbue and recoil state."),
+        Map.entry(13202,"Ring of the gods (i): prayer-restoring potion effect; holy wrench needed to imbue."),
+        Map.entry(25252,"Ring of the gods (i): preserve exact imbue state and potion effect."),
+        Map.entry(26764,"Ring of the gods (i): preserve exact imbue state and potion effect."),
+        Map.entry(22111,"Dragonbone necklace: Prayer restoration from burying bones; 70 Prayer."),
         Map.entry(22986,"Bonecrusher necklace: bone-crushing and prayer restoration."),
         Map.entry(19707,"Amulet of eternal glory: unlimited teleports; utility not priced by raw stats."),
         Map.entry(34407,"Amulet of air: elemental spell effects; 59 Magic."),
         Map.entry(34413,"Amulet of water: elemental spell effects; 59 Magic."),
-        Map.entry(34419,"Amulet of earth: elemental spell effects; verify exact requirements."),
-        Map.entry(34425,"Amulet of fire: elemental spell effects; verify exact requirements."),
+        Map.entry(34419,"Amulet of earth: elemental spell effects; 59 Magic; creation requires 20 Runecraft."),
+        Map.entry(34425,"Amulet of fire: elemental spell effects; 59 Magic; creation requires 21 Runecraft."),
         Map.entry(34428,"Elemental amulet: elemental spell effects; 59 Magic."),
         Map.entry(34762,"Amulet of sight: verify mechanics and requirements before recommendation.")
     );
 
-    static boolean advisory(int id) { return NOTES.containsKey(id); }
+    static boolean advisory(int id) { return id != 22111 && id != 19550 && id != 19710 && id != 13202 && NOTES.containsKey(id); }
 
     static boolean protects(Item item)
     {

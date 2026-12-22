@@ -1,5 +1,5 @@
 import unittest
-from classify_catalog import classify, STATS, check_freshness, fingerprint, load_decisions
+from classify_catalog import classify, STATS, check_freshness, check_snapshot, fingerprint, load_decisions
 from pathlib import Path
 import tempfile
 
@@ -30,6 +30,19 @@ class TriageTests(unittest.TestCase):
             check_freshness([entry(1322,"Other")],p)
             with self.assertRaisesRegex(ValueError,"Stale report"):
                 check_freshness([entry(1321,"Bronze scimitar")],p)
+    def test_snapshot_hash_detects_deleted_catalog_rows(self):
+        import hashlib, json
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            catalog=root/"equipment.csv"; report=root/"missing-equipment.csv"; summary=root/"summary.json"
+            catalog.write_bytes(b"catalog"); report.write_bytes(b"report")
+            summary.write_text(json.dumps({"catalog_sha256":hashlib.sha256(catalog.read_bytes()).hexdigest(),
+                "missing_csv_sha256":hashlib.sha256(report.read_bytes()).hexdigest()}))
+            self.assertTrue(check_snapshot(report,catalog,summary))
+            catalog.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError,"Stale report"):
+                check_snapshot(report,catalog,summary)
+
     def test_persistent_review_fingerprint(self):
         r=entry(28810,"Zombie axe")
         d={28810:{"status":"recognized-advisory","reason":"Test decision","fingerprint":fingerprint(r)}}

@@ -68,7 +68,7 @@ final class GearSmithVariants
         if (equipment == null) return "stats unavailable";
         if (manager.canonicalize(entry.itemId) != entry.itemId) return "noted or placeholder ID";
         if (equipment.getSlot() != entry.slot.getSlotIdx()) return "equipment slot mismatch";
-        if (!membersWorld && !entry.members && manager.getItemComposition(entry.itemId).isMembers())
+        if (!entry.members && manager.getItemComposition(entry.itemId).isMembers())
             return "members-only item in F2P catalog";
         return null;
     }
