@@ -80,6 +80,19 @@ final class GearSmithOwnership
         return inventory.getOrDefault(id,0L)+bank.getOrDefault(id,0L)+worn.getOrDefault(id,0L);
     }
 
+    long availableQuantity(int id)
+    {
+        return exactQuantity(id) + equivalentInventory.getOrDefault(id,0L)
+                + equivalentBank.getOrDefault(id,0L) + equivalentWorn.getOrDefault(id,0L);
+    }
+
+    boolean sameContents(GearSmithOwnership other)
+    {
+        return other != null && inventoryChecked == other.inventoryChecked &&
+                bankChecked == other.bankChecked && inventory.equals(other.inventory) &&
+                bank.equals(other.bank) && worn.equals(other.worn);
+    }
+
     String source(int id, int amount)
     {
         long i = inventory.getOrDefault(id, 0L);

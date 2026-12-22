@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import net.runelite.client.util.AsyncBufferedImage;
 
 import javax.imageio.ImageIO;
@@ -76,6 +77,12 @@ public class GearSmithPlugin extends Plugin
         private boolean lastBankOpen;
         private boolean waitingForEquipment = true;
         private static final int PROGRESS_INTERVAL = 10;
+        private static final int PRICE_INTERVAL = 120;
+        private int priceTicks;
+        private GearSmithOwnership lastOwnership;
+        private GearSmithPreferences lastAnalyzedOptions;
+        private boolean analysisReady;
+        private final AtomicLong requests = new AtomicLong();
         private int progressTicks;
         private int dataRetries;
         private boolean incompleteCatalogData;
@@ -97,6 +104,10 @@ public class GearSmithPlugin extends Plugin
                 dataRetries = 0;
                 incompleteCatalogData = false;
                 lastProfile = null;
+                lastOwnership = null;
+                lastAnalyzedOptions = null;
+                analysisReady = false;
+                priceTicks = 0;
                 generation++;
                 final Object session = new Object();
                 lifecycle = session;
@@ -133,6 +144,10 @@ public class GearSmithPlugin extends Plugin
                 generation++;
                 panel = null;
                 lastProfile = null;
+                lastOwnership = null;
+                lastAnalyzedOptions = null;
+                analysisReady = false;
+                priceTicks = 0;
 
                 if (navigationButton != null)
                 {
@@ -149,6 +164,10 @@ public class GearSmithPlugin extends Plugin
         {
                 generation++;
                 lastProfile = null;
+                lastOwnership = null;
+                lastAnalyzedOptions = null;
+                analysisReady = false;
+                priceTicks = 0;
                 progressTicks = 0;
                 dataRetries = 0;
                 incompleteCatalogData = false;
@@ -168,10 +187,15 @@ public class GearSmithPlugin extends Plugin
                 GearSmithPanel target = panel;
                 long requestedGeneration = generation;
                 if (target == null) return;
+                long request = requests.incrementAndGet();
                 clientThread.invokeLater(() ->
                 {
-                        if (panel == target && generation == requestedGeneration)
-                                refreshEquipment();
+                        if (panel == target && generation == requestedGeneration && requests.get() == request)
+                        {
+                                refreshPending = false;
+                                dataRetries = 0;
+                                refreshEquipment(true);
+                        }
                 });
         }
 
@@ -181,6 +205,10 @@ public class GearSmithPlugin extends Plugin
                 lastBankOpen = false;
                 waitingForEquipment = true;
                 lastProfile = null;
+                lastOwnership = null;
+                lastAnalyzedOptions = null;
+                analysisReady = false;
+                priceTicks = 0;
                 progressTicks = 0;
                 dataRetries = 0;
                 incompleteCatalogData = false;
@@ -221,6 +249,9 @@ public class GearSmithPlugin extends Plugin
                         return;
                 }
                 boolean open = bankOpen();
+                boolean refreshPrices = ++priceTicks >= PRICE_INTERVAL;
+                // Forget the previous open-bank snapshot before any new work.
+                if (lastBankOpen && !open) lastOwnership = null;
                 // If login fired before WORN was available, retry once data
                 // appears, even when no equipment-container event was observed.
                 boolean equipmentReady = waitingForEquipment &&
@@ -229,7 +260,11 @@ public class GearSmithPlugin extends Plugin
                 {
                         refreshPending = false;
                         lastBankOpen = open;
-                        refreshEquipment();
+                        refreshEquipment(refreshPrices || equipmentReady);
+                }
+                else if (refreshPrices)
+                {
+                        refreshEquipment(true);
                 }
                 else if (++progressTicks >= PROGRESS_INTERVAL)
                 {
@@ -240,11 +275,11 @@ public class GearSmithPlugin extends Plugin
                                 try
                                 {
                                         GearSmithPlayerProfile current = GearSmithPlayerProfile.capture(client);
-                                        if (!current.sameProgress(lastProfile)) refreshEquipment();
+                                        if (!current.sameProgress(lastProfile)) refreshEquipment(false);
                                         else if (incompleteCatalogData && dataRetries < 2)
                                         {
                                                 dataRetries++;
-                                                refreshEquipment();
+                                                refreshEquipment(true);
                                         }
                                 }
                                 catch (RuntimeException exception)
@@ -256,22 +291,25 @@ public class GearSmithPlugin extends Plugin
         }
 
         // Read equipment and generate recommendations
-        private void refreshEquipment()
+        private void refreshEquipment(boolean force)
         {
                 GearSmithPanel target = panel;
                 try
                 {
-                        analyzeEquipment();
+                        analyzeEquipment(force);
                 }
                 catch (RuntimeException exception)
                 {
+                        analysisReady = false;
+                        lastOwnership = null;
+                        priceTicks = 0;
                         log.warn("GearSmith analysis failed.", exception);
                         if (target != null && panel == target)
                                 updatePanel(target, "Analysis unavailable. Click Analyze to retry.");
                 }
         }
 
-        private void analyzeEquipment()
+        private void analyzeEquipment(boolean force)
         {
                 GearSmithPanel target = panel;
 
@@ -283,6 +321,8 @@ public class GearSmithPlugin extends Plugin
                 if (client.getGameState() != GameState.LOGGED_IN)
                 {
                         waitingForEquipment = true;
+                        analysisReady = false;
+                        lastOwnership = null;
                         updatePanel(
                                         target,
                                         "Waiting for player login..."
@@ -296,6 +336,8 @@ public class GearSmithPlugin extends Plugin
                         || client.getAccountType() == null)
                 {
                         waitingForEquipment = true;
+                        analysisReady = false;
+                        lastOwnership = null;
                         updatePanel(target, "Waiting for player data...");
                         return;
                 }
@@ -307,6 +349,8 @@ public class GearSmithPlugin extends Plugin
                 if (equipment == null)
                 {
                         waitingForEquipment = true;
+                        analysisReady = false;
+                        lastOwnership = null;
                         updatePanel(
                                         target,
                                         "Waiting for equipment data..."
@@ -317,6 +361,16 @@ public class GearSmithPlugin extends Plugin
 
                 waitingForEquipment = false;
                 progressTicks = 0;
+                GearSmithPlayerProfile profile = GearSmithPlayerProfile.capture(client);
+                boolean open = bankOpen();
+                GearSmithOwnership snapshot = new GearSmithOwnership(
+                        client.getItemContainer(InventoryID.INV),
+                        open ? client.getItemContainer(InventoryID.BANK) : null, equipment);
+                GearSmithPreferences selected = options;
+                if (!force && analysisReady && lastAnalyzedOptions == selected &&
+                        profile.sameProgress(lastProfile) && snapshot.sameContents(lastOwnership))
+                        return;
+                lastBankOpen = open;
                 StringBuilder result = new StringBuilder();
 
                 long totalValue = 0;
@@ -466,25 +520,9 @@ public class GearSmithPlugin extends Plugin
                                                 + "\n\n"
                 );
 
-                // Capture the currently logged-in player profile
-                GearSmithPlayerProfile profile =
-                                GearSmithPlayerProfile.capture(client);
-
-                lastProfile = profile;
-
-                // Initialize account-aware recommendation engine
                 GearSmithUpgradeEngine upgradeEngine =
-                                new GearSmithUpgradeEngine(
-                                                profile,
-                                                itemManager,
-                                                new GearSmithOwnership(
-                                                        client.getItemContainer(InventoryID.INV),
-                                                        bankOpen() ? client.getItemContainer(InventoryID.BANK) : null,
-                                                        equipment)
-                                );
+                        new GearSmithUpgradeEngine(profile, itemManager, snapshot);
 
-                // Generate recommendations across equipment slots
-                GearSmithPreferences selected = options;
                 GearSmithAnalysis recommendations =
                                 upgradeEngine.analyzeEquipment(
                                                 equipment,
@@ -507,6 +545,12 @@ public class GearSmithPlugin extends Plugin
                 {
                         requestSprite(sprites, goal.itemId);
                 }
+                // Only a successfully computed result becomes a reusable snapshot.
+                lastOwnership = snapshot;
+                lastProfile = profile;
+                lastAnalyzedOptions = selected;
+                analysisReady = true;
+                priceTicks = 0;
                 incompleteCatalogData = upgradeEngine.hasUnavailableCatalogData();
                 String gearText = result.toString();
                 String playerText = profile.toDisplayText();

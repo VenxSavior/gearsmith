@@ -22,6 +22,8 @@ final class GearSmithV17Gear
         Map.entry(12018,"Salve amulet(ei): undead damage/accuracy; target not tracked."),
         Map.entry(11128,"Berserker necklace: Obsidian weapon interaction."),
         Map.entry(11133,"Regen bracelet: healing effect not scored."),
+        Map.entry(22002,"Dragonfire ward: charged state and dragonfire effects not scored."),
+        Map.entry(22003,"Dragonfire ward: uncharged state; dragonfire effects not scored."),
         Map.entry(11284,"Dragonfire shield: charge state and dragonfire mechanics."),
         Map.entry(21634,"Ancient wyvern shield: charge state and target effects."),
         Map.entry(23971,"Crystal helm: crystal weapon synergy and charges."),
@@ -60,7 +62,7 @@ final class GearSmithV17Gear
         Map.entry(34762,"Amulet of sight: verify mechanics and requirements before recommendation.")
     );
 
-    static boolean advisory(int id) { return id != 22111 && id != 19550 && id != 19710 && id != 13202 && NOTES.containsKey(id); }
+    static boolean advisory(int id) { return id != 22111 && id != 19550 && id != 19710 && id != 13202 && id != 22003 && NOTES.containsKey(id); }
 
     static boolean protects(Item item)
     {

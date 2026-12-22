@@ -120,7 +120,7 @@ public class GearSmithPanel extends PluginPanel
                 new Color(217, 174, 96)
         );
 
-        JLabel version = new JLabel("v1.15.0-beta.1");
+        JLabel version = new JLabel("v1.19.0-beta.1");
         version.setForeground(MUTED);
 
         JLabel styleLabel = new JLabel("Combat style");
@@ -355,6 +355,12 @@ public class GearSmithPanel extends PluginPanel
                     gp(analysis.budget - analysis.spend), GREEN));
         }
         summary.add(metric("Slots improved", Integer.toString(analysis.upgrades.size()), Color.WHITE));
+        long zeroCost = analysis.upgrades.stream().filter(u -> u.cost == 0).count();
+        if (!analysis.upgrades.isEmpty())
+            summary.add(wrap(zeroCost + " zero-GP / " + (analysis.upgrades.size() - zeroCost) +
+                    " paid", MUTED, 116));
+        if (!analysis.goals.isEmpty())
+            summary.add(metric("Separate goals", Integer.toString(analysis.goals.size()), MUTED));
         JLabel score = metric("Improvement score", String.format(Locale.US, "%,.1f", analysis.score), Color.WHITE);
         score.setToolTipText("Weighted stat improvement, not DPS or percent damage.");
         summary.add(score);
@@ -388,6 +394,8 @@ public class GearSmithPanel extends PluginPanel
             panel.add(itemRow(upgrade.currentId, upgrade.current, "Equipped", MUTED, sprites));
             panel.add(Box.createVerticalStrut(3));
             panel.add(itemRow(upgrade.itemId, upgrade.name, "Recommended", GOLD, sprites));
+            if (upgrade.details.startsWith("TWO-HANDED:"))
+                panel.add(wrap("Offhand unavailable", GOLD, 116));
             panel.add(Box.createVerticalStrut(4));
             for (GearSmithAnalysis.Delta delta : upgrade.deltas)
             {
@@ -400,10 +408,17 @@ public class GearSmithPanel extends PluginPanel
             }
             panel.add(Box.createVerticalStrut(4));
             String cost = upgrade.ownedSource != null ? "Owned • 0 GP" :
-                    gp(upgrade.cost) + (upgrade.quantity > 1 ? " / " + upgrade.quantity + " " + GearSmithAmmoCompatibility.ammoNoun(upgrade.itemId) + "s" : "");
+                    gp(upgrade.cost) + (upgrade.slot == net.runelite.api.EquipmentInventorySlot.AMMO &&
+                            !GearSmithAmmoCompatibility.isBlessing(upgrade.itemId)
+                    ? " / buy " + upgrade.quantity + " " + GearSmithAmmoCompatibility.ammoNoun(upgrade.itemId) +
+                      (upgrade.quantity == 1 ? "" : "s") : "");
             JLabel price = wrap(cost, upgrade.cost == 0 ? GREEN : GOLD, 116);
             price.setToolTipText(upgrade.ownedSource != null ? upgrade.ownedSource : "Estimated acquisition cost; actual prices may vary");
             panel.add(price);
+            if (upgrade.slot == net.runelite.api.EquipmentInventorySlot.AMMO &&
+                    upgrade.ownedSource == null && upgrade.quantity < GearSmithAmmoCompatibility.PURCHASE_QUANTITY &&
+                    !GearSmithAmmoCompatibility.isBlessing(upgrade.itemId))
+                panel.add(wrap("Top up to 100 (owned ammo counted)", MUTED, 116));
             collapse(panel, "Details", "slot:" + upgrade.slot.name(),
                     wrap(upgrade.details.trim(), Color.WHITE, 116));
             addCard(panel);

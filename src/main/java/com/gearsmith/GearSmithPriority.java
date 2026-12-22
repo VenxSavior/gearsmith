@@ -14,11 +14,16 @@ public enum GearSmithPriority
 
     double score(ItemEquipmentStats from, ItemEquipmentStats to, GearSmithCombatStyle style)
     {
+        return score(from, to, style, false);
+    }
+
+    double score(ItemEquipmentStats from, ItemEquipmentStats to, GearSmithCombatStyle style, boolean atlatl)
+    {
         switch (this)
         {
             case OFFENSIVE:
                 int attack = style.attack(to) - style.attack(from);
-                double power = style.power(to) - style.power(from);
+                double power = GearSmithUpgradeEngine.power(to, style, atlatl) - GearSmithUpgradeEngine.power(from, style, atlatl);
                 return attack < 0 || power < 0 ? -1 : attack + power;
             case DEFENSIVE:
                 int stab = to.getDstab() - from.getDstab();

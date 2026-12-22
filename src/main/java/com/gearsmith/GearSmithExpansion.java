@@ -26,7 +26,7 @@ final class GearSmithExpansion
         Map.entry(34727,"Zorya's tome: 85 Magic; Fractured Archive charge mechanics not scored."),
         Map.entry(34717,"Obligator: 85 Attack; Fractured Archive charge and multi-target mechanics."),
         Map.entry(34681,"Ascension crossbows: 80 Ranged; exclusive ascension bolts."),
-        Map.entry(28988,"Blue Moon spear: hybrid melee/magic and Moon set effect."),
+        Map.entry(28988,"Blue Moon spear: two-handed; 70 Attack and 75 Magic; hybrid melee/magic and Moon set effect."),
         Map.entry(28997,"Dual macuahuitl: 70 Attack and 75 Strength; two linked hits and Moon set effect."),
         Map.entry(29000,"Eclipse atlatl: 75 Ranged, 50 Attack and 50 Strength; uses atlatl darts and melee Strength."),
         Map.entry(29889,"Glacial temotli: 55 Attack; independent multi-hit crush weapon."),

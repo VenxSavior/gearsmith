@@ -92,6 +92,11 @@ final class GearSmithBudgetOptimizer
         return result;
     }
 
+    private static long upperAdd(long a,long b)
+    {
+        return a>Long.MAX_VALUE-b ? Long.MAX_VALUE : a+b;
+    }
+
     static <T> Plan<T> optimize(List<List<Option<T>>> groups, long budget)
     {
         if (budget < 0)
@@ -116,11 +121,37 @@ final class GearSmithBudgetOptimizer
         }
         if (fits) return new Plan<>(directCost,directScore,directItems);
 
+        // A feasible greedy plan is a lower bound, not the final answer.
+        // Suffix maxima ignore budget and therefore can only overestimate
+        // attainable score. Prune only states that cannot match the bound.
+        long lowerScore=0, lowerCost=0;
+        for (List<Option<T>> group : reduced)
+        {
+            for (int j=group.size()-1;j>=0;j--)
+            {
+                Option<T> option=group.get(j);
+                if (option.cost<=budget-lowerCost)
+                {
+                    lowerCost+=option.cost;
+                    lowerScore=Math.addExact(lowerScore,option.score);
+                    break;
+                }
+            }
+        }
+        long[] suffix=new long[reduced.size()+1];
+        for (int i=reduced.size()-1;i>=0;i--)
+        {
+            List<Option<T>> group=reduced.get(i);
+            long best=group.isEmpty()?0:group.get(group.size()-1).score;
+            suffix[i]=upperAdd(suffix[i+1],best);
+        }
+
         TreeMap<Long, State<T>> frontier = new TreeMap<>();
         frontier.put(0L, new State<>(0L, 0L, null, null));
 
-        for (List<Option<T>> group : reduced)
+        for (int groupIndex=0;groupIndex<reduced.size();groupIndex++)
         {
+            List<Option<T>> group=reduced.get(groupIndex);
             // Each state initially represents keeping the current item.
             TreeMap<Long, State<T>> next = new TreeMap<>(frontier);
             for (State<T> state : frontier.values())
@@ -146,11 +177,22 @@ final class GearSmithBudgetOptimizer
 
             // A cheaper or equal cost state with at least the same score
             // can always replace a dominated one in future slots.
+            for (State<T> state : next.values())
+            {
+                if (state.score>lowerScore || (state.score==lowerScore && state.cost<lowerCost))
+                {
+                    lowerScore=state.score;
+                    lowerCost=state.cost;
+                }
+            }
             frontier = new TreeMap<>();
             long bestScore = -1;
             for (Map.Entry<Long, State<T>> entry : next.entrySet())
             {
-                if (entry.getValue().score > bestScore)
+                State<T> state=entry.getValue();
+                long bound=upperAdd(state.score,suffix[groupIndex+1]);
+                if (bound<lowerScore || (bound==lowerScore && state.cost>lowerCost)) continue;
+                if (state.score > bestScore)
                 {
                     bestScore = entry.getValue().score;
                     frontier.put(entry.getKey(), entry.getValue());
